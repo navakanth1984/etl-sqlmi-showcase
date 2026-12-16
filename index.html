@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>etl-sqlmi-framework — Azure SQL Managed Instance CSV ETL Showcase</title>
+<style>
+  :root {
+    --bg: #070c18;
+    --bg-stage: #0d1526;
+    --surface: #131e36;
+    --surface-2: #192744;
+    --border: #263859;
+    --border-strong: #36507d;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+    --green: #34d399;
+    --green-soft: rgba(52, 211, 153, 0.14);
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.14);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, 0.14);
+    --code-bg: #080d1a;
+    --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+
+  html[data-theme="light"] {
+    --bg: #f1f5f9;
+    --bg-stage: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #cbd5e1;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-dim: #64748b;
+    --accent: #0284c7;
+    --accent-soft: rgba(2, 132, 199, 0.10);
+    --green: #059669;
+    --green-soft: rgba(5, 150, 105, 0.10);
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.11);
+    --purple: #7c3aed;
+    --purple-soft: rgba(124, 58, 237, 0.10);
+    --code-bg: #0f172a;
+    --shadow: 0 14px 36px rgba(15, 23, 42, 0.10);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.55;
+  }
+
+  a { color: inherit; text-decoration: none; }
+
+  /* Sticky Top Navigation */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: var(--bg-stage);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+  }
+  .topbar-inner {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 800;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+  }
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--green));
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .nav-link {
+    padding: 6px 12px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    border: 1px solid transparent;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+  .nav-link:hover, .nav-link.active {
+    color: var(--text);
+    background: var(--surface-2);
+    border-color: var(--border);
+  }
+  .btn {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 13px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: border-color 0.15s, transform 0.12s, background 0.15s;
+  }
+  .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .btn-primary {
+    background: var(--accent);
+    color: #04101f;
+    border-color: var(--accent);
+    font-weight: 700;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-secondary {
+    background: var(--green-soft);
+    color: var(--green);
+    border-color: rgba(52, 211, 153, 0.35);
+  }
+
+  /* Main Container */
+  .container {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 32px 20px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 44px;
+  }
+
+  /* Hero */
+  .hero {
+    background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: clamp(24px, 4vw, 48px);
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(28px, 4.2vw, 48px);
+    font-weight: 850;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  h1 span { color: var(--accent); }
+  .hero-lead {
+    margin: 0;
+    font-size: clamp(15px, 1.35vw, 18px);
+    color: var(--text-muted);
+    max-width: 72ch;
+  }
+  .hero-cta {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  /* Grids & Cards */
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .kpi-val {
+    font-size: clamp(22px, 2.2vw, 30px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    margin-bottom: 4px;
+  }
+  .kpi-lbl {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: clamp(20px, 2.1vw, 28px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .section-head p {
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
+  .card {
+    background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .card:hover { border-color: var(--border-strong); }
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 750;
+  }
+  .card p {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--text-muted);
+  }
+  .card-link {
+    margin-top: auto;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .card-link:hover { text-decoration: underline; }
+
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .badge-cyan { color: var(--accent); background: var(--accent-soft); border-color: rgba(56,189,248,0.3); }
+  .badge-green { color: var(--green); background: var(--green-soft); border-color: rgba(52,211,153,0.3); }
+  .badge-amber { color: var(--amber); background: var(--amber-soft); border-color: rgba(251,191,36,0.3); }
+  .badge-purple { color: var(--purple); background: var(--purple-soft); border-color: rgba(167,139,250,0.3); }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 5px;
+    color: var(--accent);
+  }
+
+  .svg-panel {
+    background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  .svg-panel svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .table-wrap {
+    background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  th {
+    text-align: left;
+    padding: 11px 14px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border-strong);
+    font-weight: 700;
+  }
+  td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-muted);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  td strong { color: var(--text); }
+
+  .site-footer {
+    border-top: 1px solid var(--border);
+    background: var(--bg-stage);
+    padding: 20px;
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  .footer-inner {
+    max-width: 1180px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .footer-links {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .footer-links a:hover { color: var(--accent); }
+
+  @media (max-width: 900px) {
+    .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    .container { padding: 18px 14px 44px; gap: 28px; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>etl-sqlmi-framework</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a class="nav-link active" href="index.html">Overview</a>
+        <a class="nav-link" href="presentation.html">14-Slide Deck</a>
+        <a class="nav-link" href="workflows.html">Workflow Docs</a>
+        <button class="btn" id="themeBtn" type="button" title="Toggle Dark/Light Theme (T)">Light</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="eyebrow">Azure SQL Managed Instance · Production CSV Ingestion</div>
+      <h1>Metadata-Driven CSV ETL for <span>Azure SQL MI</span></h1>
+      <p class="hero-lead">
+        A lean, VNet-injected data ingestion framework that streams partner CSV files from
+        <strong>Amazon S3</strong>, <strong>SFTP</strong>, and <strong>Azure Blob</strong> through memory-bounded
+        <strong>Azure Container Apps Jobs</strong> into deterministic, idempotent <strong>T-SQL promotion procedures</strong> —
+        with zero SQL passwords, zero servers to patch, and non-blocking multi-consumer serving.
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="presentation.html">Launch 14-Slide Interactive Deck &rarr;</a>
+        <a class="btn btn-secondary" href="workflows.html">Explore Architecture &amp; Workflows &rarr;</a>
+      </div>
+      <div class="grid-4">
+        <div class="kpi">
+          <div class="kpi-val" style="color:var(--accent)">8 Modules</div>
+          <div class="kpi-lbl">Pure Python 3.12 + T-SQL codegen (<code>src/etl_framework/</code>)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val" style="color:var(--green)">54 / 54</div>
+          <div class="kpi-lbl">Local unit, LocalDB SQL &amp; harness tests + 49 SQL 2022 CI tests</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val" style="color:var(--amber)">7 ACA Jobs</div>
+          <div class="kpi-lbl"><code>dispatch</code>, KEDA <code>worker</code>, <code>outbox</code>, <code>run</code>, <code>migrate</code>, <code>doctor</code>, <code>sources</code></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-val" style="color:var(--purple)">OIDC WIF</div>
+          <div class="kpi-lbl">Passwordless Managed Identities, Key Vault TTL cache &amp; Bicep IaC</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture Topology Preview -->
+    <section>
+      <div class="section-head">
+        <div>
+          <h2>End-to-End VNet Topology</h2>
+          <p>Python handles streaming &amp; partner protocols inside a <code>/27</code> delegated subnet; T-SQL handles ACID validation &amp; promotion.</p>
+        </div>
+        <a class="btn" href="presentation.html#slide-3">Full Topology Slide &rarr;</a>
+      </div>
+      <div class="svg-panel">
+        <svg viewBox="0 0 1120 250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, system-ui, sans-serif">
+          <defs>
+            <marker id="idx-arr-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+            <marker id="idx-arr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+            </marker>
+            <marker id="idx-arr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+            </marker>
+          </defs>
+
+          <rect x="14" y="22" width="188" height="204" rx="10" fill="#131e36" stroke="#36507d" stroke-width="1.5"/>
+          <text x="108" y="46" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">PARTNER SOURCES</text>
+          <rect x="28" y="62" width="160" height="42" rx="6" fill="#192744" stroke="#263859"/>
+          <text x="108" y="81" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">Amazon S3</text>
+          <text x="108" y="96" text-anchor="middle" fill="#94a3b8" font-size="9.5">boto3 · non-recursive</text>
+          <rect x="28" y="114" width="160" height="42" rx="6" fill="#192744" stroke="#263859"/>
+          <text x="108" y="133" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">Partner SFTP</text>
+          <text x="108" y="148" text-anchor="middle" fill="#94a3b8" font-size="9.5">Pinned SSH Host Key</text>
+          <rect x="28" y="166" width="160" height="42" rx="6" fill="#192744" stroke="#263859"/>
+          <text x="108" y="185" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">Azure Blob</text>
+          <text x="108" y="200" text-anchor="middle" fill="#94a3b8" font-size="9.5">Managed Identity Stream</text>
+
+          <rect x="234" y="72" width="132" height="104" rx="9" fill="#192744" stroke="#fbbf24" stroke-width="1.5"/>
+          <text x="300" y="99" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-weight="700">NAT GATEWAY</text>
+          <text x="300" y="120" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="600">Fixed Egress IP</text>
+          <text x="300" y="139" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">203.0.113.10</text>
+          <text x="300" y="158" text-anchor="middle" fill="#94a3b8" font-size="9.5">Partner allowlist</text>
+
+          <rect x="398" y="22" width="234" height="204" rx="10" fill="#131e36" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="515" y="46" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">CONTAINER APPS JOBS</text>
+          <text x="515" y="64" text-anchor="middle" fill="#94a3b8" font-size="10">Internal /27 VNet · 1 vCPU / 2Gi</text>
+          <rect x="414" y="78" width="202" height="38" rx="6" fill="#192744" stroke="#36507d"/>
+          <text x="515" y="96" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="600">dispatch (*/30) → KEDA worker (0..10)</text>
+          <text x="515" y="110" text-anchor="middle" fill="#94a3b8" font-size="9.5">Service Bus queue: etl-work</text>
+          <rect x="414" y="124" width="202" height="44" rx="6" fill="#192744" stroke="#34d399"/>
+          <text x="515" y="143" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">Spooled SHA-256 + parse_stream</text>
+          <text x="515" y="159" text-anchor="middle" fill="#94a3b8" font-size="9.5">25k-row batches → TDS bulkcopy</text>
+          <rect x="414" y="176" width="202" height="36" rx="6" fill="#192744" stroke="#a78bfa"/>
+          <text x="515" y="198" text-anchor="middle" fill="#a78bfa" font-size="10.5" font-weight="700">Key Vault 300s TTL · migrate / doctor</text>
+
+          <rect x="664" y="22" width="218" height="204" rx="10" fill="#131e36" stroke="#34d399" stroke-width="1.5"/>
+          <text x="773" y="46" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">AZURE SQL MI (1433)</text>
+          <text x="773" y="64" text-anchor="middle" fill="#94a3b8" font-size="10">Entra MSI · RCSI ON · dbo-owned</text>
+          <rect x="680" y="78" width="186" height="36" rx="6" fill="#192744" stroke="#36507d"/>
+          <text x="773" y="100" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="600">stg.&lt;dataset&gt; + etl.rejects</text>
+          <rect x="680" y="122" width="186" height="42" rx="6" fill="#192744" stroke="#38bdf8"/>
+          <text x="773" y="141" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">etl.usp_promote_*</text>
+          <text x="773" y="156" text-anchor="middle" fill="#94a3b8" font-size="9.5">Dedup · Version Guard · Upsert</text>
+          <rect x="680" y="172" width="186" height="40" rx="6" fill="#192744" stroke="#fbbf24"/>
+          <text x="773" y="190" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700">dbo.* + etl.event_outbox</text>
+          <text x="773" y="204" text-anchor="middle" fill="#94a3b8" font-size="9.5">Atomic commit in 1 transaction</text>
+
+          <rect x="914" y="22" width="192" height="204" rx="10" fill="#131e36" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="1010" y="46" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700">CONSUMERS &amp; EVENTS</text>
+          <rect x="930" y="64" width="160" height="66" rx="6" fill="#192744" stroke="#34d399"/>
+          <text x="1010" y="85" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">consume.* Views</text>
+          <text x="1010" y="103" text-anchor="middle" fill="#f1f5f9" font-size="10">etl_consumer role</text>
+          <text x="1010" y="119" text-anchor="middle" fill="#94a3b8" font-size="9.5">Non-blocking RCSI reads</text>
+          <rect x="930" y="142" width="160" height="68" rx="6" fill="#192744" stroke="#a78bfa"/>
+          <text x="1010" y="163" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">Service Bus Topic</text>
+          <text x="1010" y="181" text-anchor="middle" fill="#f1f5f9" font-size="10">etl-events (P1D dedup)</text>
+          <text x="1010" y="197" text-anchor="middle" fill="#94a3b8" font-size="9.5">sub-analytics · sub-alerts</text>
+
+          <line x1="202" y1="124" x2="232" y2="124" stroke="#fbbf24" stroke-width="2" marker-end="url(#idx-arr-a)"/>
+          <line x1="366" y1="124" x2="396" y2="124" stroke="#38bdf8" stroke-width="2" marker-end="url(#idx-arr-c)"/>
+          <line x1="632" y1="124" x2="662" y2="124" stroke="#34d399" stroke-width="2" marker-end="url(#idx-arr-g)"/>
+          <line x1="882" y1="124" x2="912" y2="124" stroke="#34d399" stroke-width="2" marker-end="url(#idx-arr-g)"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- 6-Layer Workflow Cards -->
+    <section>
+      <div class="section-head">
+        <div>
+          <h2>Six-Layer Engineering Architecture</h2>
+          <p>Every stage from declarative YAML validation to isolated downstream consumption.</p>
+        </div>
+        <a class="btn" href="workflows.html">Read Full Workflow Guide &rarr;</a>
+      </div>
+      <div class="grid-3">
+        <article class="card">
+          <div class="card-top">
+            <h3>1. Declarative YAML Contracts</h3>
+            <span class="badge badge-cyan">config.py</span>
+          </div>
+          <p>Strict lowercase identifier regexes, SQL type allowlist, 900-byte clustered PK ceiling, <code>clear_on_blank</code>, <code>max_reject_ratio</code>, and <code>fail_on_zero_loaded</code>.</p>
+          <a class="card-link" href="presentation.html#slide-4">View Config Slide &rarr;</a>
+        </article>
+
+        <article class="card">
+          <div class="card-top">
+            <h3>2. Queue Fan-Out &amp; KEDA Workers</h3>
+            <span class="badge badge-purple">Service Bus</span>
+          </div>
+          <p><code>etl dispatch</code> fans enabled feeds into <code>etl-work</code>; KEDA scales <code>worker</code> jobs 0&ndash;10 with <code>AutoLockRenewer</code>, dead-lettering, and Key Vault 300s TTL cache.</p>
+          <a class="card-link" href="presentation.html#slide-5">View Workflow Slide &rarr;</a>
+        </article>
+
+        <article class="card">
+          <div class="card-top">
+            <h3>3. Streaming Chunked Loader</h3>
+            <span class="badge badge-amber">2 GiB Safe</span>
+          </div>
+          <p>Streams S3, SFTP, and Blob via <code>SpooledTemporaryFile(8 MiB)</code> SHA-256 hashing, <code>parse_stream(25,000)</code>, and TDS <code>bulkcopy</code> into clustered staging &amp; rejects.</p>
+          <a class="card-link" href="presentation.html#slide-6">View Streaming Slide &rarr;</a>
+        </article>
+
+        <article class="card">
+          <div class="card-top">
+            <h3>4. T-SQL <code>usp_promote_*</code></h3>
+            <span class="badge badge-green">ACID</span>
+          </div>
+          <p>Single-transaction validation, <code>ROW_NUMBER()</code> dedup, quality threshold gates, monotonic <code>@file_time &gt;= f.file_time</code> upsert, and atomic outbox insert.</p>
+          <a class="card-link" href="presentation.html#slide-7">View State Machine &rarr;</a>
+        </article>
+
+        <article class="card">
+          <div class="card-top">
+            <h3>5. Multi-Consumer Isolation</h3>
+            <span class="badge badge-cyan">RCSI + Views</span>
+          </div>
+          <p><code>READ_COMMITTED_SNAPSHOT ON</code> + <code>consume.*</code> views + <code>etl_consumer</code> role eliminate read/write blocking, paired with filtered <code>etl-events</code> topic subscriptions.</p>
+          <a class="card-link" href="presentation.html#slide-9">View Serving Slide &rarr;</a>
+        </article>
+
+        <article class="card">
+          <div class="card-top">
+            <h3>6. Secretless CI/CD &amp; Harness</h3>
+            <span class="badge badge-purple">OIDC WIF</span>
+          </div>
+          <p>Ephemeral SQL Server 2022 tests, remote <code>az acr build</code>, VNet-internal <code>migrate</code>/<code>doctor</code>, approval-gated Prod, and <code>&lt;0.5s</code> AST layering &amp; secret sensors.</p>
+          <a class="card-link" href="presentation.html#slide-11">View CI/CD &amp; Harness &rarr;</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- CLI Quick Start -->
+    <section>
+      <div class="section-head">
+        <div>
+          <h2>Quick-Start CLI Surface</h2>
+          <p>One container entrypoint (<code>etl</code>) drives local validation, VNet jobs, and KEDA workers.</p>
+        </div>
+        <a class="btn" href="workflows.html#cli">CLI &amp; Runbooks &rarr;</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Command</th><th>ACA Job</th><th>Trigger</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>etl validate</code></td><td>CI Test Stage</td><td>PR / Commit</td><td>Validates dataset &amp; feed YAMLs offline without SQL</td></tr>
+            <tr><td><code>etl migrate</code></td><td><code>caj-etl-migrate-*</code></td><td>Deploy Pipeline</td><td>Idempotently creates schemas, tables, indexes, procs, views &amp; roles</td></tr>
+            <tr><td><code>etl doctor [--sql-only]</code></td><td><code>caj-etl-doctor / sources</code></td><td>Deploy / Manual</td><td>Checks Entra SQL login, <code>stg.*</code> bulkcopy round-trip &amp; sources</td></tr>
+            <tr><td><code>etl dispatch</code></td><td><code>caj-etl-dispatch-*</code></td><td>Cron <code>*/30 * * * *</code></td><td>Enqueues enabled feeds to Service Bus <code>etl-work</code> queue</td></tr>
+            <tr><td><code>etl worker [--max-messages]</code></td><td><code>caj-etl-worker-*</code></td><td>KEDA Event</td><td>Consumes <code>etl-work</code> with lock renewal, runs feed &amp; relays outbox</td></tr>
+            <tr><td><code>etl publish-outbox</code></td><td><code>caj-etl-outbox-*</code></td><td>Cron <code>*/5 * * * *</code></td><td>Relays unpublished <code>etl.event_outbox</code> rows to <code>etl-events</code> topic</td></tr>
+            <tr><td><code>etl run [--feed NAME]</code></td><td><code>caj-etl-run-*</code></td><td>Manual / Local</td><td>Runs enabled or named feeds sequentially for local dev &amp; replays</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>etl-sqlmi-showcase · Static, zero-dependency architecture hub</span>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="presentation.html">14-Slide Deck</a>
+        <a href="workflows.html">Workflow Docs</a>
+      </div>
+    </div>
+  </footer>
+
+<script>
+(function () {
+  const themeBtn = document.getElementById('themeBtn');
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    themeBtn.textContent = theme === 'light' ? 'Dark' : 'Light';
+    try { localStorage.setItem('etl_showcase_theme', theme); } catch (_) {}
+  }
+  let initial = 'dark';
+  try {
+    const saved = localStorage.getItem('etl_showcase_theme');
+    if (saved === 'light' || saved === 'dark') initial = saved;
+  } catch (_) {}
+  applyTheme(initial);
+  themeBtn.addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    applyTheme(cur === 'light' ? 'dark' : 'light');
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (e.key === 't' || e.key === 'T') {
+      const cur = document.documentElement.getAttribute('data-theme');
+      applyTheme(cur === 'light' ? 'dark' : 'light');
+    }
+  });
+})();
+</script>
+</body>
+</html>

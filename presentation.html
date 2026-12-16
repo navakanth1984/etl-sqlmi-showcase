@@ -1,0 +1,2137 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>etl-sqlmi-framework — Architecture &amp; Engineering Deep Dive</title>
+<style>
+  :root {
+    --bg: #070c18;
+    --bg-stage: #0d1526;
+    --surface: #131e36;
+    --surface-2: #192744;
+    --border: #263859;
+    --border-strong: #36507d;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+    --green: #34d399;
+    --green-soft: rgba(52, 211, 153, 0.14);
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.14);
+    --red: #f87171;
+    --red-soft: rgba(248, 113, 113, 0.14);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, 0.14);
+    --code-bg: #080d1a;
+    --shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+
+  html[data-theme="light"] {
+    --bg: #e2e8f0;
+    --bg-stage: #ffffff;
+    --surface: #f8fafc;
+    --surface-2: #f1f5f9;
+    --border: #cbd5e1;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-dim: #64748b;
+    --accent: #0284c7;
+    --accent-soft: rgba(2, 132, 199, 0.10);
+    --green: #059669;
+    --green-soft: rgba(5, 150, 105, 0.10);
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.11);
+    --red: #dc2626;
+    --red-soft: rgba(220, 38, 38, 0.10);
+    --purple: #7c3aed;
+    --purple-soft: rgba(124, 58, 237, 0.10);
+    --code-bg: #0f172a;
+    --shadow: 0 18px 45px rgba(15, 23, 42, 0.16);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  .viewport {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 18px 8px;
+    min-height: 0;
+    position: relative;
+  }
+
+  .deck {
+    width: min(96vw, calc((100vh - 82px) * 16 / 9));
+    aspect-ratio: 16 / 9;
+    max-height: calc(100vh - 82px);
+    position: relative;
+    background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: clamp(14px, 1.8vw, 26px) clamp(20px, 2.4vw, 36px);
+    display: none;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+
+  .slide.active {
+    display: flex;
+    animation: fadeIn 0.2s ease-out;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Header & Footer inside each slide */
+  .slide-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+  }
+
+  .eyebrow {
+    font-size: clamp(10px, 0.8vw, 12px);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 3px;
+  }
+
+  h1, h2, h3, p { margin: 0; }
+
+  .slide-title {
+    font-size: clamp(18px, 2.05vw, 29px);
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    line-height: 1.16;
+    color: var(--text);
+  }
+
+  .slide-sub {
+    font-size: clamp(11px, 0.98vw, 14px);
+    color: var(--text-muted);
+    margin-top: 3px;
+    line-height: 1.35;
+  }
+
+  .tag-pill {
+    font-family: var(--font-mono);
+    font-size: clamp(10px, 0.78vw, 12px);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .slide-body {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .slide-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: clamp(9px, 0.72vw, 11px);
+    color: var(--text-dim);
+    border-top: 1px solid var(--border);
+    padding-top: 6px;
+    margin-top: 8px;
+    flex-shrink: 0;
+  }
+
+  /* Layout primitives */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .grid-2-wide {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .grid-2-right {
+    display: grid;
+    grid-template-columns: 0.85fr 1.15fr;
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: clamp(8px, 0.95vw, 14px);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .card-fill { flex: 1 1 0; min-height: 0; }
+
+  .card-title {
+    font-size: clamp(11.5px, 1vw, 14.5px);
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card-title > span:first-child {
+    min-width: 0;
+  }
+
+  .badge {
+    font-family: var(--font-mono);
+    font-size: clamp(9px, 0.72vw, 11px);
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .badge-cyan { color: var(--accent); background: var(--accent-soft); border-color: rgba(56,189,248,0.3); }
+  .badge-green { color: var(--green); background: var(--green-soft); border-color: rgba(52,211,153,0.3); }
+  .badge-amber { color: var(--amber); background: var(--amber-soft); border-color: rgba(251,191,36,0.3); }
+  .badge-red { color: var(--red); background: var(--red-soft); border-color: rgba(248,113,113,0.3); }
+  .badge-purple { color: var(--purple); background: var(--purple-soft); border-color: rgba(167,139,250,0.3); }
+
+  ul.clean {
+    margin: 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  ul.clean li, .body-txt {
+    font-size: clamp(10.5px, 0.9vw, 13.5px);
+    line-height: 1.42;
+    color: var(--text-muted);
+  }
+
+  ul.clean li strong, .body-txt strong {
+    color: var(--text);
+    font-weight: 650;
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--accent);
+  }
+
+  pre.code {
+    margin: 0;
+    background: var(--code-bg);
+    color: #e2e8f0;
+    border: 1px solid var(--border-strong);
+    border-radius: 9px;
+    padding: clamp(8px, 1vw, 13px);
+    font-family: var(--font-mono);
+    font-size: clamp(9.5px, 0.78vw, 11.8px);
+    line-height: 1.42;
+    overflow: auto;
+    flex: 1;
+    min-height: 0;
+    white-space: pre;
+  }
+
+  .kw { color: #7dd3fc; font-weight: 600; }
+  .str { color: #86efac; }
+  .cmt { color: #64748b; font-style: italic; }
+  .num { color: #fcd34d; }
+
+  /* Tables */
+  table.tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: clamp(10px, 0.85vw, 12.5px);
+  }
+  table.tbl th {
+    text-align: left;
+    padding: 6px 8px;
+    background: var(--surface-2);
+    color: var(--text);
+    border-bottom: 1px solid var(--border-strong);
+    font-weight: 700;
+  }
+  table.tbl td {
+    padding: 5.5px 8px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-muted);
+    vertical-align: top;
+    line-height: 1.35;
+  }
+  table.tbl td strong { color: var(--text); }
+
+  /* KPI tiles */
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: clamp(10px, 1.15vw, 16px);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .kpi-val {
+    font-size: clamp(20px, 2.3vw, 34px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+  .kpi-lbl {
+    font-size: clamp(10px, 0.85vw, 12.5px);
+    color: var(--text-muted);
+    line-height: 1.3;
+  }
+
+  /* Hero slide specific */
+  .hero-wrap {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 18px;
+    flex: 1;
+  }
+  .hero-title {
+    font-size: clamp(26px, 3.3vw, 46px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: var(--text);
+  }
+  .hero-title span { color: var(--accent); }
+  .hero-desc {
+    font-size: clamp(13px, 1.2vw, 17px);
+    line-height: 1.5;
+    color: var(--text-muted);
+    max-width: 78ch;
+  }
+
+  /* SVG Box */
+  .svg-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px;
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .svg-box svg {
+    position: absolute;
+    inset: 8px;
+    width: calc(100% - 16px);
+    height: calc(100% - 16px);
+    display: block;
+  }
+
+  /* Controls Bar */
+  .controls {
+    height: 54px;
+    background: var(--bg-stage);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+
+  .ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    text-decoration: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .btn:hover { border-color: var(--accent); background: var(--surface-2); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+  .progress-wrap {
+    flex: 1;
+    max-width: 460px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .progress-track {
+    flex: 1;
+    height: 6px;
+    background: var(--surface-2);
+    border-radius: 999px;
+    overflow: hidden;
+    cursor: pointer;
+    border: 1px solid var(--border);
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--green));
+    width: 7%;
+    transition: width 0.2s ease;
+  }
+  .counter {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    min-width: 56px;
+    text-align: center;
+  }
+
+  /* Notes Drawer */
+  .notes-drawer {
+    position: fixed;
+    left: 20px;
+    right: 20px;
+    bottom: 64px;
+    max-height: 28vh;
+    background: var(--bg-stage);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 12px 16px;
+    box-shadow: var(--shadow);
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 40;
+    overflow-y: auto;
+  }
+  .notes-drawer.open { display: flex; }
+  .notes-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+  .notes-body {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text);
+  }
+
+  /* Overview Modal */
+  .overview-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(7, 12, 24, 0.88);
+    backdrop-filter: blur(6px);
+    z-index: 60;
+    display: none;
+    flex-direction: column;
+    padding: 24px 32px;
+  }
+  .overview-modal.open { display: flex; }
+  .overview-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    color: #f8fafc;
+  }
+  .overview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 12px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .ov-card {
+    background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    cursor: pointer;
+    text-align: left;
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color 0.15s, transform 0.12s;
+  }
+  .ov-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .ov-card.current { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+  .ov-num { font-family: var(--font-mono); font-size: 11px; color: var(--accent); font-weight: 700; }
+  .ov-title { font-size: 13px; font-weight: 700; line-height: 1.3; }
+  .ov-sub { font-size: 11px; color: var(--text-muted); line-height: 1.3; }
+
+  /* Mobile responsive layout */
+  @media (max-width: 900px) {
+    html, body {
+      height: auto;
+      min-height: 100%;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+    .app {
+      height: auto;
+      min-height: 100vh;
+      width: 100%;
+    }
+    .viewport {
+      display: block;
+      padding: 10px 10px 88px;
+      width: 100%;
+    }
+    .deck {
+      width: 100%;
+      max-width: 100%;
+      max-height: none;
+      aspect-ratio: auto;
+      overflow: visible;
+      border-radius: 10px;
+    }
+    .slide {
+      position: relative;
+      inset: auto;
+      height: auto;
+      min-height: 0;
+      overflow: visible;
+      padding: 14px;
+      justify-content: flex-start;
+      gap: 10px;
+    }
+    .slide-head {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .slide-body {
+      flex: none;
+      overflow: visible;
+      gap: 10px;
+    }
+    .slide-foot {
+      position: static;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .grid-2, .grid-2-wide, .grid-2-right, .grid-3, .grid-4 {
+      grid-template-columns: 1fr;
+      flex: none;
+      gap: 10px;
+    }
+    .card-fill { flex: none; }
+    .svg-box {
+      position: static;
+      flex: none;
+      height: auto;
+      overflow: visible;
+      padding: 6px;
+    }
+    .svg-box svg {
+      position: static;
+      width: 100%;
+      height: auto;
+    }
+    pre.code {
+      white-space: pre-wrap;
+      word-break: break-word;
+      flex: none;
+      font-size: 11px;
+    }
+    table.tbl {
+      display: block;
+      overflow-x: auto;
+      max-width: 100%;
+    }
+    .controls {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: auto;
+      padding: 8px 10px;
+      flex-wrap: wrap;
+      gap: 6px;
+      z-index: 30;
+    }
+    .progress-wrap {
+      order: -1;
+      flex: 1 0 100%;
+      max-width: 100%;
+    }
+    .ctrl-group {
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .btn {
+      padding: 5px 8px;
+      font-size: 11px;
+    }
+    .notes-drawer {
+      left: 10px;
+      right: 10px;
+      bottom: 92px;
+      max-height: 36vh;
+    }
+    .overview-modal {
+      padding: 14px;
+    }
+  }
+
+  /* Print to PDF */
+  @media print {
+    @page { size: 13.333in 7.5in; margin: 0; }
+    html, body {
+      width: auto;
+      height: auto;
+      overflow: visible;
+      background: var(--bg-stage) !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .controls, .notes-drawer, .overview-modal { display: none !important; }
+    .app, .viewport { display: block; padding: 0; width: 100%; height: auto; }
+    .deck {
+      width: 100%;
+      max-height: none;
+      aspect-ratio: auto;
+      border: none;
+      box-shadow: none;
+      overflow: visible;
+      border-radius: 0;
+    }
+    .slide {
+      position: relative !important;
+      display: flex !important;
+      width: 13.333in;
+      height: 7.5in;
+      page-break-after: always;
+      break-after: page;
+      background: var(--bg-stage) !important;
+    }
+    .svg-box { position: relative; }
+    .svg-box svg { position: static; width: 100%; height: 100%; }
+    .slide:last-child { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="viewport">
+    <div class="deck" id="deck">
+
+      <!-- SLIDE 1: TITLE -->
+      <section class="slide active" data-title="Title &amp; Executive Summary" data-tag="01 · Overview">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Azure SQL Managed Instance · Production Data Ingestion</div>
+            <div class="slide-sub">Executive &amp; Engineering Architecture Review</div>
+          </div>
+          <span class="tag-pill">etl-sqlmi-framework</span>
+        </div>
+        <div class="slide-body">
+          <div class="hero-wrap">
+            <h1 class="hero-title">Metadata-Driven CSV ETL for <span>Azure SQL MI</span></h1>
+            <p class="hero-desc">
+              A lean, VNet-injected ingestion platform that streams partner CSV files from <strong>Amazon S3</strong>,
+              <strong>SFTP</strong>, and <strong>Azure Blob</strong> through memory-bounded <strong>Container Apps Jobs</strong>
+              into deterministic, idempotent <strong>T-SQL promotion procedures</strong> — zero passwords, zero servers to patch.
+            </p>
+            <div class="grid-4">
+              <div class="kpi">
+                <div class="kpi-val" style="color:var(--accent)">8 Modules</div>
+                <div class="kpi-lbl">Pure Python 3.12 + T-SQL codegen (<code>src/etl_framework/</code>)</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-val" style="color:var(--green)">54 / 54</div>
+                <div class="kpi-lbl">Local tests passing (31 unit, 18 LocalDB, 5 harness) + 49 in CI Dev Deploy</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-val" style="color:var(--amber)">7 ACA Jobs</div>
+                <div class="kpi-lbl"><code>dispatch</code>, KEDA <code>worker</code>, <code>outbox</code>, <code>run</code>, <code>migrate</code>, <code>doctor</code>, <code>sources</code></div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-val" style="color:var(--purple)">Verified</div>
+                <div class="kpi-lbl">Azure DevOps WIF Dev deploy + VNet <code>migrate</code> &amp; <code>doctor</code> succeeded</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Arrows / Space: Navigate · G: Grid · N: Speaker Notes · T: Theme · Ctrl+P: PDF</span>
+          <span>01 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 2: PROBLEM & TRADEOFFS -->
+      <section class="slide" data-title="Architecture Tradeoffs &amp; Why ACA Jobs" data-tag="02 · Decisions">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Architectural Decisions</div>
+            <h2 class="slide-title">Why Azure Container Apps Jobs + Set-Based T-SQL</h2>
+          </div>
+          <span class="tag-pill">docs/BLUEPRINT.md §1</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-2-wide">
+            <div class="card card-fill">
+              <div class="card-title">Compute Platform Comparison <span class="badge badge-cyan">Decision Matrix</span></div>
+              <table class="tbl">
+                <thead>
+                  <tr><th>Option</th><th>Outbound S3 / SFTP</th><th>Private SQL MI</th><th>Verdict &amp; Rationale</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>ACA Jobs (Chosen)</strong></td>
+                    <td>Yes + NAT Fixed IP</td>
+                    <td>VNet-injected <code>/27</code></td>
+                    <td><span class="badge badge-green">Best Fit</span> Scale-to-zero, Python 3.12, KEDA Service Bus workers</td>
+                  </tr>
+                  <tr>
+                    <td><strong>SQL MI Python / ML</strong></td>
+                    <td>Blocked by sandbox</td>
+                    <td>Local</td>
+                    <td><span class="badge badge-red">Rejected</span> Outbound network blocked; requires SQL 2022 update policy</td>
+                  </tr>
+                  <tr>
+                    <td><strong>SQL CLR / xp_cmdshell</strong></td>
+                    <td>Unsafe / unsupported</td>
+                    <td>Local</td>
+                    <td><span class="badge badge-red">Rejected</span> No native S3/SFTP SDKs; high security &amp; patching blast radius</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Azure Data Factory</strong></td>
+                    <td>Visual connectors</td>
+                    <td>Self-hosted IR / Managed VNet</td>
+                    <td><span class="badge badge-amber">Alternative</span> Prefer when team wants visual orchestration over Git PRs</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Azure Databricks</strong></td>
+                    <td>Spark clusters</td>
+                    <td>VNet injection</td>
+                    <td><span class="badge badge-amber">Overkill</span> Cluster startup latency &amp; cost unwarranted for CSV → SQL MI</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Azure Functions</strong></td>
+                    <td>Timer / Blob trigger</td>
+                    <td>VNet integration</td>
+                    <td><span class="badge badge-amber">Alternative</span> Prefer only when sub-second Blob arrival latency is required</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="col">
+              <div class="card">
+                <div class="card-title">Split-Responsibility Principle <span class="badge badge-green">Clean Boundary</span></div>
+                <ul class="clean">
+                  <li><strong>Python in ACA Jobs handles I/O:</strong> Key Vault secret lookup, pinned SFTP / S3 / Blob streaming, SHA-256 hashing, strict CSV header validation, and <code>mssql-python</code> <code>bulkcopy</code>.</li>
+                  <li><strong>T-SQL inside SQL MI handles data:</strong> Type casting, row-level rejects, per-key dedup, version-ordered upsert, ledger state, and atomic outbox — all inside one <code>XACT_ABORT ON</code> transaction.</li>
+                </ul>
+              </div>
+              <div class="card card-fill">
+                <div class="card-title">Git-Native Onboarding <span class="badge badge-purple">No ClickOps</span></div>
+                <ul class="clean">
+                  <li>Adding a customer feed or dataset column is a <strong>reviewed Pull Request</strong> on <code>config/feeds/*.yaml</code> or <code>config/datasets/*.yaml</code>.</li>
+                  <li><code>etl validate</code> checks every identifier against strict regexes before any code reaches SQL.</li>
+                  <li><code>etl migrate</code> runs <strong>inside the VNet</strong> during deploy, so Azure DevOps agents need zero network path to SQL MI.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Principle: Use Python where Python shines (protocols &amp; streaming) and T-SQL where SQL shines (set-based ACID)</span>
+          <span>02 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 3: ARCHITECTURE TOPOLOGY SVG -->
+      <section class="slide" data-title="End-to-End Architecture &amp; VNet Security" data-tag="03 · Topology">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Network, Identity &amp; Resource Topology</div>
+            <h2 class="slide-title">Private VNet Architecture &amp; Zero-Password Security</h2>
+          </div>
+          <span class="tag-pill">infra/main.bicep + network.bicep</span>
+        </div>
+        <div class="slide-body">
+          <div class="svg-box">
+            <svg viewBox="0 0 1120 420" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, system-ui, sans-serif">
+              <defs>
+                <marker id="arr-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+                </marker>
+                <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+                </marker>
+                <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+                </marker>
+                <marker id="arr-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+                </marker>
+              </defs>
+
+              <!-- Partner Sources -->
+              <rect x="14" y="24" width="192" height="252" rx="10" fill="rgba(56,189,248,0.06)" stroke="#263859" stroke-width="1.5"/>
+              <text x="110" y="46" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">EXTERNAL / STORAGE SOURCES</text>
+              <rect x="28" y="64" width="164" height="46" rx="7" fill="#131e36" stroke="#36507d"/>
+              <text x="110" y="84" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">Amazon S3</text>
+              <text x="110" y="100" text-anchor="middle" fill="#94a3b8" font-size="10">boto3 · Delimiter='/'</text>
+
+              <rect x="28" y="122" width="164" height="46" rx="7" fill="#131e36" stroke="#36507d"/>
+              <text x="110" y="142" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">Partner SFTP</text>
+              <text x="110" y="158" text-anchor="middle" fill="#94a3b8" font-size="10">Paramiko · Pinned Host Key</text>
+
+              <rect x="28" y="180" width="164" height="46" rx="7" fill="#131e36" stroke="#36507d"/>
+              <text x="110" y="200" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">Azure Blob (az://)</text>
+              <text x="110" y="216" text-anchor="middle" fill="#94a3b8" font-size="10">Managed Identity · ChunkStream</text>
+
+              <text x="110" y="256" text-anchor="middle" fill="#94a3b8" font-size="10">Local folder supported for tests</text>
+
+              <!-- NAT Gateway -->
+              <rect x="240" y="108" width="125" height="90" rx="8" fill="#192744" stroke="#fbbf24" stroke-width="1.5"/>
+              <text x="302" y="133" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">NAT GATEWAY</text>
+              <text x="302" y="151" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="600">pip-snet-etl-apps</text>
+              <text x="302" y="169" text-anchor="middle" fill="#94a3b8" font-size="10">Fixed Outbound IP</text>
+              <text x="302" y="184" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">Dev: 203.0.113.10</text>
+
+              <!-- VNet Box -->
+              <rect x="396" y="10" width="490" height="400" rx="12" fill="rgba(52,211,153,0.04)" stroke="#34d399" stroke-width="1.5" stroke-dasharray="6 4"/>
+              <text x="412" y="30" fill="#34d399" font-size="12" font-weight="700">PRIVATE VNET (vnet-etl-dev / SQL MI VNet)</text>
+
+              <!-- Container Apps Environment -->
+              <rect x="412" y="66" width="232" height="214" rx="9" fill="#131e36" stroke="#38bdf8" stroke-width="1.5"/>
+              <text x="528" y="84" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">cae-etl-{env} (/27 subnet)</text>
+              <text x="528" y="98" text-anchor="middle" fill="#94a3b8" font-size="9.5">Internal ACA Environment · 1 vCPU / 2Gi</text>
+
+              <rect x="424" y="107" width="98" height="40" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="473" y="124" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">dispatch</text>
+              <text x="473" y="138" text-anchor="middle" fill="#94a3b8" font-size="9.5">Cron */30 · SB</text>
+
+              <rect x="532" y="107" width="98" height="40" rx="6" fill="#192744" stroke="#38bdf8"/>
+              <text x="581" y="124" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">worker (KEDA)</text>
+              <text x="581" y="138" text-anchor="middle" fill="#94a3b8" font-size="9.5">Event 0..10</text>
+
+              <rect x="424" y="153" width="98" height="40" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="473" y="170" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">outbox</text>
+              <text x="473" y="184" text-anchor="middle" fill="#94a3b8" font-size="9.5">Cron */5 · Topic</text>
+
+              <rect x="532" y="153" width="98" height="40" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="581" y="170" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">run / sources</text>
+              <text x="581" y="184" text-anchor="middle" fill="#94a3b8" font-size="9.5">Manual · KV</text>
+
+              <rect x="424" y="201" width="206" height="36" rx="6" fill="#192744" stroke="#a78bfa"/>
+              <text x="527" y="217" text-anchor="middle" fill="#a78bfa" font-size="10.5" font-weight="700">migrate (id-etl-migrate · db_owner)</text>
+              <text x="527" y="230" text-anchor="middle" fill="#94a3b8" font-size="9.5">Deploy-time DDL · doctor (--sql-only)</text>
+
+              <text x="528" y="264" text-anchor="middle" fill="#34d399" font-size="9.8" font-weight="600">Runtime UAMI: id-etl-run-{env} (etl_runner)</text>
+
+              <!-- SQL MI / Dev SQL -->
+              <rect x="676" y="66" width="186" height="214" rx="9" fill="#131e36" stroke="#34d399" stroke-width="1.5"/>
+              <text x="769" y="84" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">SQL MI / Dev Private SQL</text>
+              <text x="769" y="98" text-anchor="middle" fill="#94a3b8" font-size="9.5">Port 1433 · Entra MSI · RCSI ON</text>
+
+              <rect x="690" y="107" width="158" height="33" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="769" y="127" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="600">stg.&lt;dataset&gt; (raw text)</text>
+
+              <rect x="690" y="146" width="158" height="34" rx="6" fill="#192744" stroke="#38bdf8"/>
+              <text x="769" y="167" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">etl.usp_promote_*</text>
+
+              <rect x="690" y="186" width="158" height="33" rx="6" fill="#192744" stroke="#34d399"/>
+              <text x="769" y="206" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">dbo.&lt;table&gt; + consume.*</text>
+
+              <rect x="690" y="225" width="158" height="44" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="769" y="242" text-anchor="middle" fill="#f1f5f9" font-size="10.2" font-weight="600">etl.file_ledger · etl.rejects</text>
+              <text x="769" y="258" text-anchor="middle" fill="#fbbf24" font-size="10.2" font-weight="600">etl.event_outbox</text>
+
+              <!-- Service Bus inside bottom of VNet area -->
+              <rect x="412" y="308" width="450" height="88" rx="9" fill="#131e36" stroke="#a78bfa" stroke-width="1.5"/>
+              <text x="637" y="328" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">Azure Service Bus Standard (sb-etl-{env}-*)</text>
+              <rect x="428" y="340" width="194" height="44" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="525" y="358" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">Queue: etl-work</text>
+              <text x="525" y="374" text-anchor="middle" fill="#94a3b8" font-size="9.5">5m lock · maxDelivery=5 · DLQ</text>
+              <rect x="644" y="340" width="202" height="44" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="745" y="358" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">Topic: etl-events</text>
+              <text x="745" y="374" text-anchor="middle" fill="#94a3b8" font-size="9.5">sub-analytics · sub-alerts (P1D dedup)</text>
+
+              <!-- Right column: Platform Services -->
+              <rect x="904" y="16" width="202" height="390" rx="10" fill="rgba(167,139,250,0.05)" stroke="#263859" stroke-width="1.5"/>
+              <text x="1005" y="38" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700">AZURE PLATFORM</text>
+
+              <rect x="920" y="54" width="170" height="66" rx="7" fill="#131e36" stroke="#fbbf24"/>
+              <text x="1005" y="75" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-weight="700">Key Vault (RBAC)</text>
+              <text x="1005" y="92" text-anchor="middle" fill="#f1f5f9" font-size="10">kv-etl-dev</text>
+              <text x="1005" y="107" text-anchor="middle" fill="#94a3b8" font-size="9.5">SecretClient 300s TTL cache</text>
+
+              <rect x="920" y="136" width="170" height="66" rx="7" fill="#131e36" stroke="#36507d"/>
+              <text x="1005" y="157" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">Shared ACR</text>
+              <text x="1005" y="174" text-anchor="middle" fill="#38bdf8" font-size="10">acretldev</text>
+              <text x="1005" y="189" text-anchor="middle" fill="#94a3b8" font-size="9.5">AcrPull RBAC · Shared Dev/Prod</text>
+
+              <rect x="920" y="218" width="170" height="66" rx="7" fill="#131e36" stroke="#36507d"/>
+              <text x="1005" y="239" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">Log Analytics</text>
+              <text x="1005" y="256" text-anchor="middle" fill="#94a3b8" font-size="10">log-etl-{env} (30d)</text>
+              <text x="1005" y="271" text-anchor="middle" fill="#94a3b8" font-size="9.5">JSON stdout + FAILED alerts</text>
+
+              <rect x="920" y="300" width="170" height="66" rx="7" fill="#131e36" stroke="#36507d" stroke-dasharray="4 3"/>
+              <text x="1005" y="321" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">Event Hubs (Opt.)</text>
+              <text x="1005" y="338" text-anchor="middle" fill="#94a3b8" font-size="10">etl-status telemetry</text>
+              <text x="1005" y="353" text-anchor="middle" fill="#94a3b8" font-size="9.5">Best-effort, never fails load</text>
+
+              <!-- Clean non-overlapping Arrows -->
+              <line x1="206" y1="153" x2="238" y2="153" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amber)"/>
+              <line x1="365" y1="153" x2="410" y2="153" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-cyan)"/>
+              <line x1="644" y1="153" x2="674" y2="153" stroke="#34d399" stroke-width="2" marker-end="url(#arr-green)"/>
+              <!-- Service Bus links terminate cleanly at SB top border, never crossing SB title -->
+              <line x1="485" y1="280" x2="485" y2="306" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-purple)"/>
+              <line x1="769" y1="280" x2="769" y2="306" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-purple)"/>
+              <!-- Platform links route through upper/lower corridors around SQL MI -->
+              <path d="M 520 66 L 520 42 L 892 42 L 892 87 L 918 87" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#arr-amber)"/>
+              <path d="M 578 66 L 578 54 L 876 54 L 876 169 L 918 169" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#arr-cyan)"/>
+              <path d="M 590 280 L 590 294 L 876 294 L 876 251 L 918 251" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>
+            </svg>
+          </div>
+          <div class="grid-3" style="flex:none">
+            <div class="card">
+              <div class="card-title">Schema Ownership Chain <span class="badge badge-green">dbo</span></div>
+              <p class="body-txt"><code>etl</code>, <code>stg</code>, <code>consume</code> &amp; target schemas use <code>AUTHORIZATION dbo</code>. <code>usp_promote_*</code> writes <code>dbo.orders</code> without granting table write rights to <code>etl_runner</code>.</p>
+            </div>
+            <div class="card">
+              <div class="card-title">Pinned SFTP Host Keys <span class="badge badge-amber">Zero Trust</span></div>
+              <p class="body-txt"><code>sources.py</code> clears user/agent keys (<code>look_for_keys=False</code>) and loads only <code>feed.sftp_host_key</code>; any mismatch refuses connection.</p>
+            </div>
+            <div class="card">
+              <div class="card-title">Dual Managed Identities <span class="badge badge-purple">RBAC</span></div>
+              <p class="body-txt"><code>id-etl-migrate-{env}</code> holds <code>db_owner</code> (deploy only). <code>id-etl-run-{env}</code> holds <code>etl_runner</code> + Key Vault Secrets User + Service Bus Sender/Receiver.</p>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Verified Dev topology: rg-etl-shared (acretldev) + rg-etl-dev (vnet-etl-dev, Private Endpoint SQL, KV, Service Bus)</span>
+          <span>03 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 4: DECLARATIVE CONFIG & GUARDRAILS -->
+      <section class="slide" data-title="Declarative YAML &amp; Security Guardrails" data-tag="04 · Config">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Contract-First Onboarding (config.py)</div>
+            <h2 class="slide-title">YAML Definitions with Compile-Time SQL Safety Checks</h2>
+          </div>
+          <span class="tag-pill">config/ + src/etl_framework/config.py</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-2">
+            <div class="col">
+              <div class="card" style="padding-bottom:6px">
+                <div class="card-title"><span>Dataset Contract <code>config/datasets/orders.yaml</code></span> <span class="badge badge-cyan">Schema</span></div>
+              </div>
+              <pre class="code"><span class="kw">name</span>: <span class="str">orders</span>
+<span class="kw">table</span>: <span class="str">dbo.orders</span>
+<span class="kw">key</span>: [<span class="str">order_id</span>]
+<span class="cmt"># clear_on_blank: [order_status]  # optional nullable non-keys</span>
+<span class="kw">columns</span>:
+  <span class="kw">order_id</span>: <span class="str">nvarchar(64)</span>
+  <span class="kw">order_amount</span>: <span class="str">decimal(18,2)</span>
+  <span class="kw">currency_code</span>: <span class="str">nvarchar(10)</span>
+  <span class="kw">order_status</span>: <span class="str">nvarchar(32)</span>
+  <span class="kw">order_date</span>: <span class="str">date</span></pre>
+              <div class="card" style="padding-bottom:6px">
+                <div class="card-title"><span>Feed Contract <code>config/feeds/cust_a_orders.yaml</code></span> <span class="badge badge-green">Partner</span></div>
+              </div>
+              <pre class="code"><span class="kw">name</span>: <span class="str">cust_a_orders</span>
+<span class="kw">customer_id</span>: <span class="str">CUST_A</span>
+<span class="kw">dataset</span>: <span class="str">orders</span>
+<span class="kw">source</span>: <span class="str">s3://example-partner-bucket/cust_a/orders</span>
+<span class="kw">delimiter</span>: <span class="str">"|"</span>
+<span class="kw">header_map</span>:
+  <span class="kw">ord_no</span>: <span class="str">order_id</span>
+  <span class="kw">amt</span>: <span class="str">order_amount</span>
+  <span class="kw">curr</span>: <span class="str">currency_code</span>
+  <span class="kw">status_desc</span>: <span class="str">order_status</span>
+  <span class="kw">ord_dt</span>: <span class="str">order_date</span>
+<span class="kw">secret_prefix</span>: <span class="str">CUST_A</span>
+<span class="cmt"># optional: recursive: false, max_reject_ratio: 0.1, fail_on_zero_loaded: true</span></pre>
+            </div>
+            <div class="col">
+              <div class="card">
+                <div class="card-title">Identifier &amp; Type Allowlist (No SQL Injection) <span class="badge badge-red">Hard Gate</span></div>
+                <ul class="clean">
+                  <li><strong>Identifier Regex:</strong> <code>^[a-z][a-z0-9_]{0,62}$</code> enforced on every dataset, schema, table, and column before reaching <code>sqlgen.py</code>.</li>
+                  <li><strong>Reserved Schemas &amp; Columns:</strong> Blocks user datasets in <code>etl</code> / <code>stg</code> and reserves <code>customer_id</code>, <code>file_id</code>, <code>file_time</code>, <code>updated_at_utc</code>, <code>line_no</code>.</li>
+                  <li><strong>Strict SQL Types:</strong> Only <code>nvarchar(1..4000)</code>, <code>int</code>, <code>bigint</code>, <code>decimal(p,s)</code>, <code>date</code>, <code>datetime2</code>, <code>bit</code>.</li>
+                  <li><strong>Clustered PK Byte Limit:</strong> Computes <code>64 + sum(key_bytes)</code> and rejects keys exceeding SQL Server's <strong>900-byte</strong> clustered index ceiling.</li>
+                </ul>
+              </div>
+              <div class="card card-fill">
+                <div class="card-title">Per-Feed Governance Knobs <span class="badge badge-amber">Phase 1 &amp; 2</span></div>
+                <table class="tbl">
+                  <thead><tr><th>Option</th><th>Default</th><th>Behavior</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>version_from</code></td><td><code>modified</code></td><td><code>modified</code> timestamp or <code>filename</code> regex <code>(\d{8})</code></td></tr>
+                    <tr><td><code>recursive</code></td><td><code>false</code></td><td>Ignores nested <code>archive/</code> folders in S3 &amp; Blob</td></tr>
+                    <tr><td><code>clear_on_blank</code></td><td><code>()</code></td><td>Clears listed nullable non-key cols to <code>NULL</code> on blank</td></tr>
+                    <tr><td><code>max_reject_ratio</code></td><td><code>None</code></td><td>Fails batch &amp; rolls back target if reject ratio exceeded</td></tr>
+                    <tr><td><code>fail_on_zero_loaded</code></td><td><code>false</code></td><td>Fails batch if input rows &gt; 0 and 0 valid rows remain</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Every YAML change is tested in CI via `etl validate` + `pytest` before any image is built</span>
+          <span>04 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 5: STEP-BY-STEP INGESTION WORKFLOW -->
+      <section class="slide" data-title="Step-by-Step Ingestion Workflow" data-tag="05 · Orchestration">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Queue-Driven Fan-Out &amp; Worker Lifecycle</div>
+            <h2 class="slide-title">End-to-End Ingestion Workflow: Dispatch to Promotion</h2>
+          </div>
+          <span class="tag-pill">__main__.py + sources.py + load.py</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-3">
+            <div class="card">
+              <div class="card-title">1. Dispatch &amp; KEDA Scale <span class="badge badge-purple">Async Fan-Out</span></div>
+              <ul class="clean">
+                <li><strong>Cron Schedule (<code>*/30 * * * *</code>):</strong> <code>caj-etl-dispatch</code> runs <code>etl dispatch</code>, pushing one JSON message <code>{"feed": name}</code> per enabled feed into Service Bus queue <code>etl-work</code>.</li>
+                <li><strong>KEDA Event Trigger:</strong> Scales <code>caj-etl-worker</code> from <code>0</code> to <code>maxWorkers=10</code> (15s poll, <code>messageCount: 1</code>).</li>
+                <li><strong>Lock Safety:</strong> Worker uses <code>AutoLockRenewer(3600s)</code>; bad JSON, unknown feed, or failed load sends message to DLQ (<code>dead_letter_message</code>).</li>
+              </ul>
+            </div>
+            <div class="card">
+              <div class="card-title">2. Lock, List &amp; Skip <span class="badge badge-cyan">Idempotent</span></div>
+              <ul class="clean">
+                <li><strong>Session Applock:</strong> <code>run_feed()</code> acquires <code>sp_getapplock</code> on <code>load:{customer_id}:{dataset}</code> with <code>@LockTimeout = 0</code>. Overlapping runs report <code>busy</code> and exit immediately without blocking.</li>
+                <li><strong>Key Vault Cache:</strong> <code>_secret()</code> checks env vars first, then calls Key Vault <code>SecretClient</code> lazily via <code>DefaultAzureCredential</code> with a <strong>300s monotonic TTL cache</strong> (caches misses too).</li>
+                <li><strong>Zero-Download Skip:</strong> <code>already_done()</code> checks <code>etl.file_ledger</code> on <code>(path, source_modified, file_size, status='promoted')</code> and skips finished files before opening any stream.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <div class="card-title">3. Order, Stream &amp; Relay <span class="badge badge-green">Deterministic</span></div>
+              <ul class="clean">
+                <li><strong>Version Ordering:</strong> Files sort by <code>(version_of(feed, file), file.modified, file.path)</code> — oldest version first.</li>
+                <li><strong>Per-File Isolation:</strong> <code>_load_one()</code> catches <code>FILE_ERRORS</code> so one corrupt file logs <code>FAILED</code> (exit code 1) without halting sibling files or feeds.</li>
+                <li><strong>Best-Effort Telemetry:</strong> Emits JSON lines to stdout (Log Analytics), optional batch to Event Hubs (500/batch), and invokes <code>_relay_outbox_best_effort()</code> to publish pending <code>etl.event_outbox</code> rows.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="card" style="padding:12px 16px">
+            <div class="card-title"><span>CLI Surface (<code>etl</code> entrypoint in <code>__main__.py</code>)</span> <span class="badge badge-amber">7 Commands</span></div>
+            <table class="tbl">
+              <thead><tr><th>Command</th><th>ACA Job</th><th>Trigger</th><th>Responsibility</th></tr></thead>
+              <tbody>
+                <tr><td><code>etl validate</code></td><td>CI Test Stage</td><td>On PR / Commit</td><td>Validates all dataset &amp; feed YAMLs offline (no SQL needed)</td></tr>
+                <tr><td><code>etl migrate</code></td><td><code>caj-etl-migrate-*</code></td><td>Deploy Pipeline</td><td>Idempotently creates schemas, tables, clustered indexes, <code>usp_promote_*</code>, <code>consume.*</code> views, roles</td></tr>
+                <tr><td><code>etl doctor [--sql-only]</code></td><td><code>caj-etl-doctor/sources-*</code></td><td>Deploy / Manual</td><td>Tests SQL Entra login, <code>stg.*</code> bulkcopy round-trip, and optional partner source listings</td></tr>
+                <tr><td><code>etl dispatch</code></td><td><code>caj-etl-dispatch-*</code></td><td>Cron <code>*/30 * * * *</code></td><td>Enqueues enabled feeds to Service Bus <code>etl-work</code> queue for parallel worker fan-out</td></tr>
+                <tr><td><code>etl worker [--max-messages]</code></td><td><code>caj-etl-worker-*</code></td><td>KEDA Event</td><td>Consumes <code>etl-work</code> messages with lock renewal, runs feed, relays outbox, completes/DLQs</td></tr>
+                <tr><td><code>etl publish-outbox</code></td><td><code>caj-etl-outbox-*</code></td><td>Cron <code>*/5 * * * *</code></td><td>Sweeps unpublished <code>etl.event_outbox</code> rows to Service Bus <code>etl-events</code> topic</td></tr>
+                <tr><td><code>etl run [--feed NAME]</code></td><td><code>caj-etl-run-*</code></td><td>Manual / Local</td><td>Runs enabled (or named) feeds sequentially in-process; ideal for targeted replays &amp; dev</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Sequential `etl run` and parallel `dispatch` + `worker` share the exact same `load_file` &amp; `sp_getapplock` core</span>
+          <span>05 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 6: STREAMING CHUNKED ETL PIPELINE SVG -->
+      <section class="slide" data-title="Streaming Chunked ETL Pipeline" data-tag="06 · Streaming">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Memory-Bounded Processing inside 2 GiB Containers</div>
+            <h2 class="slide-title">Streaming Parse, Spool-Hashed Verification &amp; Bulk Copy</h2>
+          </div>
+          <span class="tag-pill">sources.py + parse.py + load.py</span>
+        </div>
+        <div class="slide-body">
+          <div class="svg-box">
+            <svg viewBox="0 0 1120 265" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, system-ui, sans-serif">
+              <defs>
+                <marker id="s-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+                </marker>
+                <marker id="s-arr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+                </marker>
+                <marker id="s-arr-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+                </marker>
+              </defs>
+
+              <!-- Step 1 -->
+              <rect x="14" y="24" width="185" height="175" rx="9" fill="#131e36" stroke="#36507d" stroke-width="1.5"/>
+              <text x="106" y="48" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">1. SourceFile.stream()</text>
+              <text x="106" y="72" text-anchor="middle" fill="#f1f5f9" font-size="10.5">S3: StreamingBody</text>
+              <text x="106" y="92" text-anchor="middle" fill="#f1f5f9" font-size="10.5">SFTP: sftp.open("rb")</text>
+              <text x="106" y="112" text-anchor="middle" fill="#f1f5f9" font-size="10.5">Blob: _ChunkStream()</text>
+              <text x="106" y="132" text-anchor="middle" fill="#f1f5f9" font-size="10.5">Local: p.open("rb")</text>
+              <rect x="28" y="148" width="157" height="36" rx="5" fill="#192744" stroke="#263859"/>
+              <text x="106" y="170" text-anchor="middle" fill="#94a3b8" font-size="10">Zero full-file readall() in RAM</text>
+
+              <!-- Step 2 -->
+              <rect x="234" y="24" width="205" height="175" rx="9" fill="#131e36" stroke="#fbbf24" stroke-width="1.5"/>
+              <text x="336" y="48" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-weight="700">2. _seekable_and_hash()</text>
+              <text x="336" y="72" text-anchor="middle" fill="#f1f5f9" font-size="10.5">64 KiB read chunks → SHA-256</text>
+              <text x="336" y="94" text-anchor="middle" fill="#f1f5f9" font-size="10.5">If non-seekable (S3/Blob):</text>
+              <text x="336" y="113" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="600">SpooledTemporaryFile(8 MiB)</text>
+              <text x="336" y="133" text-anchor="middle" fill="#94a3b8" font-size="10">Spills to /tmp only above 8 MiB</text>
+              <rect x="248" y="148" width="177" height="36" rx="5" fill="#192744" stroke="#263859"/>
+              <text x="336" y="170" text-anchor="middle" fill="#94a3b8" font-size="10">Rewinds to byte 0 · Auto-closed</text>
+
+              <!-- Step 3 -->
+              <rect x="474" y="24" width="210" height="175" rx="9" fill="#131e36" stroke="#38bdf8" stroke-width="1.5"/>
+              <text x="579" y="48" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">3. parse_stream(25,000)</text>
+              <text x="579" y="72" text-anchor="middle" fill="#f1f5f9" font-size="10.5">_RawReader + TextIOWrapper</text>
+              <text x="579" y="92" text-anchor="middle" fill="#f1f5f9" font-size="10.5">csv.reader(strict=True)</text>
+              <text x="579" y="112" text-anchor="middle" fill="#f1f5f9" font-size="10.5">Validates header BEFORE ledger</text>
+              <text x="579" y="132" text-anchor="middle" fill="#94a3b8" font-size="10">Detaches wrappers in finally</text>
+              <rect x="488" y="148" width="182" height="36" rx="5" fill="#192744" stroke="#263859"/>
+              <text x="579" y="170" text-anchor="middle" fill="#34d399" font-size="10">Yields (rows[], rejects[]) &lt;= 25k</text>
+
+              <!-- Step 4 -->
+              <rect x="720" y="24" width="190" height="175" rx="9" fill="#131e36" stroke="#a78bfa" stroke-width="1.5"/>
+              <text x="815" y="48" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">4. _copy_batch() TDS</text>
+              <text x="815" y="72" text-anchor="middle" fill="#f1f5f9" font-size="10.5">Ledger UPSERT + stale cleanup</text>
+              <text x="815" y="94" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="600">cur.bulkcopy("stg.&lt;ds&gt;")</text>
+              <text x="815" y="114" text-anchor="middle" fill="#f87171" font-size="10.5" font-weight="600">cur.bulkcopy("etl.rejects")</text>
+              <text x="815" y="134" text-anchor="middle" fill="#94a3b8" font-size="10">timeout=600 · explicit mappings</text>
+              <rect x="734" y="148" width="162" height="36" rx="5" fill="#192744" stroke="#263859"/>
+              <text x="815" y="170" text-anchor="middle" fill="#94a3b8" font-size="10">Pre-sorted (file_id, line_no)</text>
+
+              <!-- Step 5 -->
+              <rect x="945" y="24" width="160" height="175" rx="9" fill="#131e36" stroke="#34d399" stroke-width="1.5"/>
+              <text x="1025" y="48" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">5. SQL Promotion</text>
+              <text x="1025" y="75" text-anchor="middle" fill="#f1f5f9" font-size="10.5">EXEC etl.usp_promote_*</text>
+              <text x="1025" y="96" text-anchor="middle" fill="#94a3b8" font-size="10">@max_reject_ratio</text>
+              <text x="1025" y="114" text-anchor="middle" fill="#94a3b8" font-size="10">@fail_on_zero_loaded</text>
+              <rect x="958" y="138" width="134" height="46" rx="6" fill="rgba(52,211,153,0.12)" stroke="#34d399"/>
+              <text x="1025" y="158" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">Atomic Upsert</text>
+              <text x="1025" y="174" text-anchor="middle" fill="#f1f5f9" font-size="9.5">+ Outbox + Clean stg</text>
+
+              <!-- Arrows -->
+              <line x1="199" y1="110" x2="232" y2="110" stroke="#38bdf8" stroke-width="2" marker-end="url(#s-arr)"/>
+              <line x1="439" y1="110" x2="472" y2="110" stroke="#38bdf8" stroke-width="2" marker-end="url(#s-arr)"/>
+              <line x1="684" y1="110" x2="718" y2="110" stroke="#38bdf8" stroke-width="2" marker-end="url(#s-arr)"/>
+              <line x1="910" y1="110" x2="943" y2="110" stroke="#34d399" stroke-width="2" marker-end="url(#s-arr-g)"/>
+
+              <!-- Bottom highlight strip -->
+              <rect x="14" y="216" width="1091" height="36" rx="8" fill="#192744" stroke="#263859"/>
+              <text x="560" y="238" text-anchor="middle" fill="#e2e8f0" font-size="11.5" font-weight="600">
+                Header Validation First: next(batches, None) runs BEFORE inserting into etl.file_ledger — corrupt headers never pollute ledger state!
+              </text>
+            </svg>
+          </div>
+          <div class="grid-2" style="flex:none">
+            <div class="card">
+              <div class="card-title"><span>Why Clustered <code>(file_id, line_no)</code> on <code>stg.*</code>?</span> <span class="badge badge-green">B-Tree Fast</span></div>
+              <p class="body-txt"><code>parse_stream</code> emits monotonically increasing <code>(file_id, line_no)</code> tuples. Streaming <code>bulkcopy</code> lands at the trailing edge of the clustered index — minimal page splits and instant range deletes on <code>WHERE file_id = @file_id</code>.</p>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>Why <code>bulkcopy</code> for <code>etl.rejects</code> Too?</span> <span class="badge badge-cyan">No Row-by-Row</span></div>
+              <p class="body-txt">Previously bad-field-count rejects used per-row inserts. Now both valid rows (<code>stg.&lt;dataset&gt;</code>) and malformed CSV lines (<code>etl.rejects</code>) stream via <code>cur.bulkcopy</code> inside the 25,000-row batch loop.</p>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Verified by test_parse_stream_handles_multiline_quotes_mixed_eol_and_batches &amp; test_streaming_multi_batch_concat_ws_nulls_and_outbox</span>
+          <span>06 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 7: T-SQL PROMOTION STATE MACHINE -->
+      <section class="slide" data-title="T-SQL usp_promote_* State Machine" data-tag="07 · T-SQL Core">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Generated ACID Stored Procedure (sqlgen.py)</div>
+            <h2 class="slide-title"><code>etl.usp_promote_&lt;dataset&gt;</code> Transaction State Machine</h2>
+          </div>
+          <span class="tag-pill">src/etl_framework/sqlgen.py</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-2-wide">
+            <div class="svg-box">
+              <svg viewBox="0 0 640 375" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, system-ui, sans-serif">
+                <defs>
+                  <marker id="p-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+                  </marker>
+                  <marker id="p-arr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+                  </marker>
+                  <marker id="p-arr-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+                  </marker>
+                </defs>
+
+                <!-- Step 1: Lock -->
+                <rect x="20" y="14" width="270" height="58" rx="8" fill="#131e36" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="155" y="36" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">1. BEGIN TRAN + UPDLOCK + Applock</text>
+                <text x="155" y="55" text-anchor="middle" fill="#94a3b8" font-size="10">UPDLOCK etl.file_ledger · Exit if 'promoted'</text>
+
+                <!-- Step 2: #typed -->
+                <rect x="20" y="92" width="270" height="72" rx="8" fill="#131e36" stroke="#36507d" stroke-width="1.5"/>
+                <text x="155" y="113" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">2. Validate &amp; Cast → #typed</text>
+                <text x="155" y="131" text-anchor="middle" fill="#94a3b8" font-size="10">NULLIF(LTRIM(RTRIM(col)), '')</text>
+                <text x="155" y="148" text-anchor="middle" fill="#94a3b8" font-size="10">ISO yyyy-mm-dd · TRY_CAST · LEN · CONCAT_WS</text>
+
+                <!-- Step 3: Rejects & Dedup -->
+                <rect x="20" y="184" width="270" height="72" rx="8" fill="#131e36" stroke="#36507d" stroke-width="1.5"/>
+                <text x="155" y="205" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">3. Spill Rejects &amp; Dedup → #src</text>
+                <text x="155" y="223" text-anchor="middle" fill="#94a3b8" font-size="10">reason IS NOT NULL → etl.rejects</text>
+                <text x="155" y="240" text-anchor="middle" fill="#34d399" font-size="10">ROW_NUMBER() OVER (PARTITION BY keys ORDER BY line_no DESC)</text>
+
+                <!-- Step 4: Quality Gate -->
+                <polygon points="155,276 285,316 155,356 25,316" fill="#192744" stroke="#fbbf24" stroke-width="1.5"/>
+                <text x="155" y="312" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">4. Quality Gate?</text>
+                <text x="155" y="328" text-anchor="middle" fill="#94a3b8" font-size="9.5">zero_loaded | reject_ratio</text>
+
+                <!-- Fail Branch (Right Bottom) -->
+                <rect x="345" y="254" width="275" height="106" rx="9" fill="rgba(248,113,113,0.08)" stroke="#f87171" stroke-width="1.5"/>
+                <text x="482" y="276" text-anchor="middle" fill="#f87171" font-size="11.5" font-weight="700">FAILED BRANCH (Threshold Violated)</text>
+                <text x="482" y="296" text-anchor="middle" fill="#f1f5f9" font-size="10">• UPDATE file_ledger SET status='failed'</text>
+                <text x="482" y="314" text-anchor="middle" fill="#f1f5f9" font-size="10">• INSERT event_outbox ('etl.batch.failed.v1')</text>
+                <text x="482" y="332" text-anchor="middle" fill="#f1f5f9" font-size="10">• DELETE stg.&lt;dataset&gt; (target untouched!)</text>
+                <text x="482" y="349" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="600">COMMIT → Python raises ValueError</text>
+
+                <!-- Pass Branch (Right Top) -->
+                <rect x="345" y="14" width="275" height="216" rx="9" fill="rgba(52,211,153,0.08)" stroke="#34d399" stroke-width="1.5"/>
+                <text x="482" y="36" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">PROMOTED BRANCH (Commit Atomic)</text>
+                <text x="482" y="60" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="600">5. Monotonic Versioned UPDATE</text>
+                <text x="482" y="77" text-anchor="middle" fill="#94a3b8" font-size="10">WHERE @file_time &gt;= f.file_time</text>
+                <text x="482" y="94" text-anchor="middle" fill="#94a3b8" font-size="10">COALESCE(s.col, f.col) or clear_on_blank</text>
+
+                <text x="482" y="120" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="600">6. INSERT New Keys (NOT EXISTS)</text>
+                <text x="482" y="146" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="600">7. UPDATE file_ledger = 'promoted'</text>
+                <text x="482" y="172" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="600">8. INSERT event_outbox ('etl.batch.promoted.v1')</text>
+                <text x="482" y="198" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="600">9. DELETE stg.&lt;dataset&gt; + COMMIT</text>
+                <text x="482" y="218" text-anchor="middle" fill="#34d399" font-size="10">Data + Ledger + Outbox commit together</text>
+
+                <!-- Connectors -->
+                <line x1="155" y1="72" x2="155" y2="90" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#p-arr)"/>
+                <line x1="155" y1="164" x2="155" y2="182" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#p-arr)"/>
+                <line x1="155" y1="256" x2="155" y2="274" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#p-arr)"/>
+                <line x1="285" y1="318" x2="343" y2="318" stroke="#f87171" stroke-width="1.8" marker-end="url(#p-arr-r)"/>
+                <rect x="296" y="324" width="36" height="16" rx="3" fill="#0d1526"/>
+                <text x="314" y="335" text-anchor="middle" fill="#f87171" font-size="9.5" font-weight="700">FAIL</text>
+                <path d="M 285 298 L 314 298 L 314 122 L 343 122" stroke="#34d399" stroke-width="1.8" fill="none" marker-end="url(#p-arr-g)"/>
+                <rect x="293" y="196" width="42" height="17" rx="4" fill="#0d1526" stroke="#34d399" stroke-width="1"/>
+                <text x="314" y="208" text-anchor="middle" fill="#34d399" font-size="9.5" font-weight="700">PASS</text>
+              </svg>
+            </div>
+            <div class="col">
+              <pre class="code"><span class="cmt">-- Generated per dataset by sqlgen.promote_procedure(d)</span>
+<span class="kw">UPDATE</span> f
+   <span class="kw">SET</span> [order_amount] = <span class="kw">COALESCE</span>(s.[order_amount], f.[order_amount]),
+       [note]         = s.[note],  <span class="cmt">-- when note in clear_on_blank</span>
+       file_id        = @file_id,
+       file_time      = @file_time,
+       updated_at_utc = <span class="kw">SYSUTCDATETIME</span>()
+  <span class="kw">FROM</span> [dbo].[orders] f
+  <span class="kw">JOIN</span> #src s
+    <span class="kw">ON</span> f.customer_id = @customer <span class="kw">AND</span> f.[order_id] = s.[order_id]
+ <span class="kw">WHERE</span> @file_time &gt;= f.file_time;
+
+<span class="kw">INSERT</span> [dbo].[orders] (customer_id, [order_id], ..., file_id, file_time)
+<span class="kw">SELECT</span> @customer, s.[order_id], ..., @file_id, @file_time
+  <span class="kw">FROM</span> #src s
+ <span class="kw">WHERE NOT EXISTS</span> (
+   <span class="kw">SELECT</span> <span class="num">1</span> <span class="kw">FROM</span> [dbo].[orders] f
+    <span class="kw">WHERE</span> f.customer_id = @customer <span class="kw">AND</span> f.[order_id] = s.[order_id]
+ );
+
+<span class="kw">INSERT</span> etl.event_outbox
+  (event_type, customer_id, dataset, file_id, rows_loaded, rows_rejected)
+<span class="kw">VALUES</span> (<span class="str">'etl.batch.promoted.v1'</span>, @customer, <span class="str">'orders'</span>, @file_id, @loaded, @rejected);</pre>
+              <div class="card">
+                <div class="card-title"><span>Why <code>CONCAT_WS(N'|', ...)</code>?</span> <span class="badge badge-amber">SQL Edge Case</span></div>
+                <p class="body-txt">In T-SQL, <code>col1 + '|' + col2</code> yields <code>NULL</code> if any column is NULL! <code>sqlgen.py</code> uses <code>CONCAT_WS(N'|', COALESCE(col, N''), ...)</code> so <code>etl.rejects.raw</code> preserves the entire rejected row cleanly.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Procedure runs with XACT_ABORT ON; a crash mid-batch rolls back cleanly and leaves stg.* ready for retry</span>
+          <span>07 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 8: DATA CORRECTNESS & EDGE CASES -->
+      <section class="slide" data-title="Data Correctness &amp; Business Semantics" data-tag="08 · Semantics">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Guaranteed Invariants (Tested Against Real SQL Server)</div>
+            <h2 class="slide-title">How Every Real-World CSV Edge Case Is Handled</h2>
+          </div>
+          <span class="tag-pill">tests/test_integration.py</span>
+        </div>
+        <div class="slide-body">
+          <div class="card card-fill">
+            <table class="tbl">
+              <thead>
+                <tr><th style="width:22%">Scenario</th><th style="width:36%">Observed Rule / Mechanism</th><th style="width:22%">Outcome in SQL MI</th><th style="width:20%">Verified Test</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Blank Non-Key Cell</strong></td>
+                  <td><code>NULLIF(LTRIM(RTRIM(col)), '')</code> → <code>COALESCE(s.col, f.col)</code> by default; or <code>s.col</code> if listed in <code>clear_on_blank</code></td>
+                  <td>Preserves existing value (or clears to <code>NULL</code> if configured)</td>
+                  <td><code>test_rejects_duplicates_and_blanks</code> · <code>test_all_types...</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Late-Arriving Older File</strong></td>
+                  <td>Update guard: <code>WHERE @file_time &gt;= f.file_time</code></td>
+                  <td>New keys insert; older values never clobber newer keys</td>
+                  <td><code>test_late_old_file_does_not_overwrite...</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Partner Revert (Same SHA-256)</strong></td>
+                  <td><code>load.py</code> sees matching <code>sha256</code> with <code>version &gt; found.file_time</code> or newer <code>source_modified</code></td>
+                  <td>Resets ledger to <code>loading</code> and reapplies older content as newest</td>
+                  <td><code>test_filename_date_decides_and_revert...</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Duplicate Key in One File</strong></td>
+                  <td><code>ROW_NUMBER() OVER (PARTITION BY keys ORDER BY line_no DESC) WHERE rn = 1</code></td>
+                  <td>Later line in the file wins deterministically</td>
+                  <td><code>test_rejects_duplicates_and_blanks</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Ambiguous Date Format</strong></td>
+                  <td>Rejects <code>NOT LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]%'</code></td>
+                  <td><code>03/04/2026</code> rejected as <code>is not yyyy-mm-dd</code> (never swaps day/month)</td>
+                  <td><code>test_rejects_duplicates_and_blanks</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Extra Delimiter / Bad Width</strong></td>
+                  <td><code>len(fields) != len(header)</code> caught in <code>parse_stream</code></td>
+                  <td>Row routed to <code>etl.rejects</code> (<code>wrong field count</code>), zero column shifting</td>
+                  <td><code>test_parse_never_lets_an_extra_delimiter...</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Crash / Stale <code>loading</code> Row</strong></td>
+                  <td><code>load_file</code> deletes prior <code>status='loading'</code> rows for same <code>source_path</code> and marks them <code>superseded</code></td>
+                  <td>Zero orphaned rows in <code>stg.*</code>; clean idempotent recovery</td>
+                  <td><code>test_reject_thresholds_and_stale_loading_cleanup</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Concurrent Scheduled Runs</strong></td>
+                  <td>Session <code>sp_getapplock</code> on <code>load:{customer_id}:{dataset}</code> (timeout 0)</td>
+                  <td>Second runner immediately logs <code>busy</code> and moves on</td>
+                  <td><code>test_overlapping_run_reports_busy...</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Extra CSV columns are safely ignored; missing required headers abort before touching etl.file_ledger</span>
+          <span>08 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 9: MULTI-CONSUMER SERVING SVG -->
+      <section class="slide" data-title="Multi-Consumer Serving &amp; Event Contracts" data-tag="09 · Serving">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Decoupled Downstream Read &amp; Event Contracts</div>
+            <h2 class="slide-title">Multi-Consumer Isolation: RCSI, <code>consume.*</code> Views &amp; Topic Filters</h2>
+          </div>
+          <span class="tag-pill">bootstrap.sql + sqlgen.py + events.py</span>
+        </div>
+        <div class="slide-body">
+          <div class="svg-box">
+            <svg viewBox="0 0 1120 270" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, system-ui, sans-serif">
+              <defs>
+                <marker id="m-arr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+                </marker>
+                <marker id="m-arr-c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+                </marker>
+                <marker id="m-arr-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+                </marker>
+              </defs>
+
+              <!-- SQL Database Box -->
+              <rect x="16" y="16" width="540" height="238" rx="10" fill="#131e36" stroke="#34d399" stroke-width="1.5"/>
+              <text x="286" y="38" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">SQL MI DATABASE (READ_COMMITTED_SNAPSHOT ON)</text>
+
+              <!-- Writer Role -->
+              <rect x="32" y="54" width="150" height="84" rx="7" fill="#192744" stroke="#38bdf8"/>
+              <text x="107" y="74" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">etl_runner</text>
+              <text x="107" y="92" text-anchor="middle" fill="#f1f5f9" font-size="10">stg.* + file_ledger</text>
+              <text x="107" y="108" text-anchor="middle" fill="#f1f5f9" font-size="10">rejects + outbox</text>
+              <text x="107" y="124" text-anchor="middle" fill="#94a3b8" font-size="9.5">EXEC etl.usp_promote_*</text>
+
+              <!-- Base Table + Outbox -->
+              <rect x="212" y="54" width="150" height="84" rx="7" fill="#192744" stroke="#34d399"/>
+              <text x="287" y="75" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">dbo.orders (Base)</text>
+              <text x="287" y="94" text-anchor="middle" fill="#94a3b8" font-size="10">Row-versioned writes</text>
+              <text x="287" y="111" text-anchor="middle" fill="#f87171" font-size="10" font-weight="600">Direct SELECT denied</text>
+              <text x="287" y="127" text-anchor="middle" fill="#94a3b8" font-size="9.5">to etl_consumer</text>
+
+              <!-- Consume View -->
+              <rect x="392" y="54" width="148" height="84" rx="7" fill="#192744" stroke="#34d399"/>
+              <text x="466" y="74" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">consume.orders</text>
+              <text x="466" y="92" text-anchor="middle" fill="#f1f5f9" font-size="10">Stable SQL contract</text>
+              <text x="466" y="109" text-anchor="middle" fill="#94a3b8" font-size="9.5">Non-blocking RCSI reads</text>
+              <text x="466" y="125" text-anchor="middle" fill="#38bdf8" font-size="9.5">GRANT SELECT → etl_consumer</text>
+
+              <!-- Outbox table -->
+              <rect x="44" y="156" width="484" height="82" rx="7" fill="#192744" stroke="#fbbf24"/>
+              <text x="286" y="177" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-weight="700">etl.event_outbox (Transactional Outbox)</text>
+              <text x="286" y="196" text-anchor="middle" fill="#f1f5f9" font-size="9.8">event_id (GUID) · event_type · customer_id · dataset · rows_loaded/rejected</text>
+              <text x="286" y="216" text-anchor="middle" fill="#94a3b8" font-size="9.8">IX_event_outbox_pending (published_at_utc, created_at_utc)</text>
+
+              <!-- Arrows inside SQL -->
+              <line x1="182" y1="96" x2="210" y2="96" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#m-arr-c)"/>
+              <line x1="362" y1="96" x2="390" y2="96" stroke="#34d399" stroke-width="1.8" marker-end="url(#m-arr-g)"/>
+              <line x1="287" y1="138" x2="287" y2="154" stroke="#fbbf24" stroke-width="1.8"/>
+
+              <!-- Right Side: Consumers & Service Bus -->
+              <rect x="590" y="16" width="514" height="86" rx="10" fill="#131e36" stroke="#38bdf8" stroke-width="1.5"/>
+              <text x="847" y="38" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">SYNCHRONOUS SQL READERS (Role: etl_consumer)</text>
+              <rect x="610" y="50" width="145" height="38" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="682" y="73" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="600">Power BI / Analytics</text>
+              <rect x="774" y="50" width="145" height="38" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="846" y="73" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="600">Downstream APIs</text>
+              <rect x="938" y="50" width="145" height="38" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="1010" y="73" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="600">Reporting Services</text>
+
+              <!-- Service Bus Topic -->
+              <rect x="590" y="118" width="514" height="136" rx="10" fill="#131e36" stroke="#a78bfa" stroke-width="1.5"/>
+              <text x="847" y="140" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700">EVENT CONSUMERS (Service Bus Topic: etl-events)</text>
+              <text x="847" y="158" text-anchor="middle" fill="#94a3b8" font-size="10">publish_outbox() sends message_id=event_id · requiresDuplicateDetection=true (P1D)</text>
+
+              <rect x="612" y="172" width="228" height="66" rx="7" fill="#192744" stroke="#34d399"/>
+              <text x="726" y="193" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">sub-analytics (SqlFilter)</text>
+              <text x="726" y="211" text-anchor="middle" fill="#f1f5f9" font-size="10">event_type = 'etl.batch.promoted.v1'</text>
+              <text x="726" y="227" text-anchor="middle" fill="#94a3b8" font-size="9.5">Triggers warehouses, dbt, Fabric sync</text>
+
+              <rect x="858" y="172" width="228" height="66" rx="7" fill="#192744" stroke="#f87171"/>
+              <text x="972" y="193" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700">sub-alerts (SqlFilter)</text>
+              <text x="972" y="211" text-anchor="middle" fill="#f1f5f9" font-size="10">event_type = 'etl.batch.failed.v1'</text>
+              <text x="972" y="227" text-anchor="middle" fill="#94a3b8" font-size="9.5">Routes quality failures to Ops / PagerDuty</text>
+
+              <!-- Cross links -->
+              <line x1="540" y1="78" x2="588" y2="78" stroke="#34d399" stroke-width="2" marker-end="url(#m-arr-g)"/>
+              <line x1="528" y1="196" x2="588" y2="196" stroke="#a78bfa" stroke-width="2" marker-end="url(#m-arr-p)"/>
+            </svg>
+          </div>
+          <div class="grid-3" style="flex:none">
+            <div class="card">
+              <div class="card-title">Zero Lock Contention <span class="badge badge-green">RCSI ON</span></div>
+              <p class="body-txt"><code>bootstrap.sql</code> enables <code>READ_COMMITTED_SNAPSHOT ON</code> idempotently — BI queries read committed snapshots without blocking or being blocked by bulk promotions.</p>
+            </div>
+            <div class="card">
+              <div class="card-title">Contract Boundary <span class="badge badge-cyan">consume.*</span></div>
+              <p class="body-txt"><code>etl_consumer</code> can <code>SELECT</code> only from <code>consume.&lt;dataset&gt;</code> views. Verified in SQL Server integration tests: direct <code>SELECT * FROM dbo.orders</code> raises permission denied.</p>
+            </div>
+            <div class="card">
+              <div class="card-title">Idempotent Relay <span class="badge badge-purple">Outbox</span></div>
+              <p class="body-txt">If Service Bus is transiently unavailable, <code>published_at_utc</code> stays <code>NULL</code>; the 5-minute <code>outbox</code> cron replays safely with <code>message_id = event_id</code> dedup.</p>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Event payload carries schema_version="1", event_id, event_type, customer_id, dataset, file_id, rows_loaded, rows_rejected</span>
+          <span>09 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 10: BICEP INFRASTRUCTURE -->
+      <section class="slide" data-title="Infrastructure as Code (Bicep)" data-tag="10 · Infrastructure">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Modular Azure Provisioning (infra/*.bicep)</div>
+            <h2 class="slide-title">Composable Bicep Modules for Dev Sandbox &amp; Prod SQL MI</h2>
+          </div>
+          <span class="tag-pill">infra/main.bicep + 4 Modules</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-2">
+            <div class="col">
+              <div class="card">
+                <div class="card-title">5 Modular Bicep Templates <span class="badge badge-cyan">Separation of Concerns</span></div>
+                <table class="tbl">
+                  <thead><tr><th>File</th><th>Scope &amp; Purpose</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>infra/shared.bicep</code></td><td>Shared <code>Standard</code> ACR (<code>adminUserEnabled: false</code>) so Prod runs exact image tested in Dev</td></tr>
+                    <tr><td><code>infra/network.bicep</code></td><td>Adds delegated <code>/27</code> subnet (<code>snet-etl-apps</code>) + Static Public IP + NAT Gateway</td></tr>
+                    <tr><td><code>infra/dev-sql.bicep</code></td><td>Low-cost Dev sandbox: <code>vnet-etl-dev</code> + Basic Azure SQL DB + Private Endpoint + Private DNS</td></tr>
+                    <tr><td><code>infra/main.bicep</code></td><td>Per-env identities, Log Analytics, RBAC Key Vault, Service Bus, <code>cae-etl-{env}</code>, and 7 ACA Jobs</td></tr>
+                    <tr><td><code>infra/acr-pull.bicep</code></td><td>Cross-RG <code>AcrPull</code> RBAC grant for <code>runIdentity</code> and <code>migrateIdentity</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="card card-fill">
+                <div class="card-title">Two-Pass Bootstrap Safety <span class="badge badge-amber">deployJobs</span></div>
+                <ul class="clean">
+                  <li><strong>Pass 1 (<code>deployJobs=false</code>):</strong> Creates UAMIs, Key Vault, Service Bus, and ACA Environment before container image or partner secrets exist.</li>
+                  <li><strong>Entra Bootstrap (<code>infra/bootstrap.sql</code>):</strong> Run once as Entra admin to enable RCSI, create roles (<code>etl_runner</code>, <code>etl_consumer</code>), and map UAMIs.</li>
+                  <li><strong>Pass 2+ (CI/CD <code>deployJobs=true</code>):</strong> Deploys all 7 jobs with pinned <code>imageTag</code> and Key Vault secret refs.</li>
+                </ul>
+              </div>
+            </div>
+            <div class="col">
+              <pre class="code"><span class="cmt">// infra/main.bicep — Data-driven ACA Jobs definition</span>
+<span class="kw">var</span> jobs = [
+  { name: <span class="str">'dispatch'</span>, args: [<span class="str">'dispatch'</span>], trigger: <span class="str">'Schedule'</span>, cron: schedule,       useSecrets: <span class="kw">false</span>, useKv: <span class="kw">false</span>, useSb: <span class="kw">true</span>  }
+  { name: <span class="str">'worker'</span>,   args: [<span class="str">'worker'</span>],   trigger: <span class="str">'Event'</span>,    cron: <span class="str">''</span>,             useSecrets: <span class="kw">false</span>, useKv: <span class="kw">true</span>,  useSb: <span class="kw">true</span>  }
+  { name: <span class="str">'outbox'</span>,   args: [<span class="str">'publish-outbox'</span>], trigger: <span class="str">'Schedule'</span>, cron: outboxSchedule, useSecrets: <span class="kw">false</span>, useKv: <span class="kw">false</span>, useSb: <span class="kw">true</span>  }
+  { name: <span class="str">'run'</span>,      args: [<span class="str">'run'</span>],      trigger: <span class="str">'Manual'</span>,   cron: <span class="str">''</span>,             useSecrets: <span class="kw">true</span>,  useKv: <span class="kw">true</span>,  useSb: <span class="kw">true</span>  }
+  { name: <span class="str">'doctor'</span>,   args: [<span class="str">'doctor'</span>, <span class="str">'--sql-only'</span>], trigger: <span class="str">'Manual'</span>, cron: <span class="str">''</span>, useSecrets: <span class="kw">false</span>, useKv: <span class="kw">false</span>, useSb: <span class="kw">false</span> }
+  { name: <span class="str">'sources'</span>,  args: [<span class="str">'doctor'</span>],   trigger: <span class="str">'Manual'</span>,   cron: <span class="str">''</span>,             useSecrets: <span class="kw">true</span>,  useKv: <span class="kw">true</span>,  useSb: <span class="kw">false</span> }
+  { name: <span class="str">'migrate'</span>,  args: [<span class="str">'migrate'</span>],  trigger: <span class="str">'Manual'</span>,   cron: <span class="str">''</span>,             useSecrets: <span class="kw">false</span>, useKv: <span class="kw">false</span>, useSb: <span class="kw">false</span> }
+]
+
+<span class="cmt">// KEDA event scaling on worker (min 0 → maxWorkers 10)</span>
+scale: {
+  minExecutions: <span class="num">0</span>, maxExecutions: maxWorkers, pollingInterval: <span class="num">15</span>,
+  rules: [{
+    name: <span class="str">'servicebus-work'</span>, type: <span class="str">'azure-servicebus'</span>,
+    metadata: { queueName: workQueue.name, namespace: serviceBus.name, messageCount: <span class="str">'1'</span> },
+    identity: runIdentity.id
+  }]
+}</pre>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Both infra/main.bicep and infra/dev-sql.bicep compile cleanly via `az bicep build`</span>
+          <span>10 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 11: CI/CD & WIF PIPELINE SVG -->
+      <section class="slide" data-title="CI/CD &amp; Workload Identity Federation" data-tag="11 · CI/CD">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Secretless Azure DevOps Pipeline</div>
+            <h2 class="slide-title">CI/CD with OIDC Workload Identity Federation &amp; In-VNet Migrate</h2>
+          </div>
+          <span class="tag-pill">azure-pipelines.yml + infra/pipeline-deploy.yml</span>
+        </div>
+        <div class="slide-body">
+          <div class="svg-box">
+            <svg viewBox="0 0 1120 265" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, system-ui, sans-serif">
+              <defs>
+                <marker id="c-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+                </marker>
+                <marker id="c-arr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+                </marker>
+                <marker id="c-arr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+                </marker>
+              </defs>
+
+              <!-- Stage 1: Test -->
+              <rect x="16" y="20" width="320" height="225" rx="10" fill="#131e36" stroke="#38bdf8" stroke-width="1.5"/>
+              <text x="176" y="44" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">STAGE 1: TEST (Always on main / PR)</text>
+              <text x="176" y="64" text-anchor="middle" fill="#94a3b8" font-size="10">ubuntu-latest · Python 3.12 · PipAuthenticate@1</text>
+              <rect x="34" y="78" width="284" height="36" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="176" y="100" text-anchor="middle" fill="#f1f5f9" font-size="10.5">1. Azure Artifacts feed (your-ado-org) install</text>
+              <rect x="34" y="122" width="284" height="36" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="176" y="144" text-anchor="middle" fill="#f1f5f9" font-size="10.5">2. etl validate (YAML + regex contracts)</text>
+              <rect x="34" y="166" width="284" height="62" rx="6" fill="#192744" stroke="#34d399"/>
+              <text x="176" y="187" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">3. Throwaway SQL Server 2022 Docker</text>
+              <text x="176" y="204" text-anchor="middle" fill="#f1f5f9" font-size="10">Ephemeral SA pwd · pytest -q (49 in CI Dev)</text>
+              <text x="176" y="219" text-anchor="middle" fill="#94a3b8" font-size="9.5">Publishes JUnit test-results.xml</text>
+
+              <!-- Stage 2: Dev -->
+              <rect x="378" y="20" width="350" height="225" rx="10" fill="#131e36" stroke="#34d399" stroke-width="1.5"/>
+              <text x="553" y="44" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">STAGE 2: DEV (deploy=true · OIDC WIF)</text>
+              <text x="553" y="64" text-anchor="middle" fill="#94a3b8" font-size="10">Service Connection: sc-etl-dev (Zero stored secrets)</text>
+              <rect x="396" y="78" width="314" height="36" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="553" y="100" text-anchor="middle" fill="#f1f5f9" font-size="10.5">1. az acr build --image etl:$(Build.BuildId)</text>
+              <rect x="396" y="122" width="314" height="36" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="553" y="144" text-anchor="middle" fill="#f1f5f9" font-size="10.5">2. az deployment group create main.bicep (deployJobs=true)</text>
+              <rect x="396" y="166" width="314" height="62" rx="6" fill="#192744" stroke="#fbbf24"/>
+              <text x="553" y="187" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700">3. VNet-Internal Job Execution &amp; Poll</text>
+              <text x="553" y="204" text-anchor="middle" fill="#f1f5f9" font-size="10">Starts caj-etl-migrate-dev → caj-etl-doctor-dev</text>
+              <text x="553" y="219" text-anchor="middle" fill="#94a3b8" font-size="9.5">Agent needs NO direct network path to SQL MI!</text>
+
+              <!-- Stage 3: Prod -->
+              <rect x="770" y="20" width="334" height="225" rx="10" fill="#131e36" stroke="#a78bfa" stroke-width="1.5"/>
+              <text x="937" y="44" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700">STAGE 3: PROD (deployProd=true)</text>
+              <text x="937" y="64" text-anchor="middle" fill="#94a3b8" font-size="10">Service Connection: sc-etl-prod + Approval Gate</text>
+              <rect x="788" y="78" width="298" height="44" rx="6" fill="rgba(251,191,36,0.12)" stroke="#fbbf24"/>
+              <text x="937" y="98" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700">Manual Approval Check (etl-prod)</text>
+              <text x="937" y="114" text-anchor="middle" fill="#94a3b8" font-size="9.5">Explicit sign-off before production touch</text>
+              <rect x="788" y="132" width="298" height="42" rx="6" fill="#192744" stroke="#36507d"/>
+              <text x="937" y="151" text-anchor="middle" fill="#f1f5f9" font-size="10.5">buildImage: false (Promotes exact</text>
+              <text x="937" y="166" text-anchor="middle" fill="#34d399" font-size="10">etl:$(Build.BuildId) tested in Dev)</text>
+              <rect x="788" y="182" width="298" height="46" rx="6" fill="#192744" stroke="#34d399"/>
+              <text x="937" y="202" text-anchor="middle" fill="#f1f5f9" font-size="10.5">Bicep deploy + VNet migrate/doctor</text>
+              <text x="937" y="218" text-anchor="middle" fill="#94a3b8" font-size="9.5">Rollback = redeploy previous imageTag</text>
+
+              <!-- Arrows -->
+              <line x1="336" y1="132" x2="376" y2="132" stroke="#34d399" stroke-width="2" marker-end="url(#c-arr-g)"/>
+              <line x1="728" y1="132" x2="768" y2="132" stroke="#fbbf24" stroke-width="2" marker-end="url(#c-arr-a)"/>
+            </svg>
+          </div>
+          <div class="grid-3" style="flex:none">
+            <div class="card">
+              <div class="card-title">Zero Stored Secrets <span class="badge badge-green">OIDC WIF</span></div>
+              <p class="body-txt"><code>sc-etl-dev</code> uses federated OIDC tokens — no client secret rotation. Scoped to Contributor + RBAC Admin on <code>rg-etl-dev</code> &amp; <code>rg-etl-shared</code>.</p>
+            </div>
+            <div class="card">
+              <div class="card-title">Private Feed Solved <span class="badge badge-cyan">Artifacts</span></div>
+              <p class="body-txt">Hosted agents cannot reach <code>pypi.org</code>; <code>PipAuthenticate@1</code> authenticates via Azure Artifacts upstream feed <code>your-ado-org</code>.</p>
+            </div>
+            <div class="card">
+              <div class="card-title">Independent Dev Gate <span class="badge badge-purple">deployProd</span></div>
+              <p class="body-txt">Commit <code>8e2531e</code> gated Prod behind <code>parameters.deployProd</code> so Dev deploys cleanly without blocking on Prod credentials.</p>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Build once in ACR (`az acr build`), verify in Dev inside private VNet, then promote exact digest to Prod</span>
+          <span>11 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 12: KARPATHY / HARNESS 4-QUADRANT CONTROL LOOP -->
+      <section class="slide" data-title="Karpathy &amp; Harness Engineering Control Loop" data-tag="12 · Harness">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Engineering Discipline: Agent = Model + Harness</div>
+            <h2 class="slide-title">Karpathy Coding Principles &amp; Harness 4-Quadrant Control Loop</h2>
+          </div>
+          <span class="tag-pill">AGENTS.md + scripts/verify_harness.py</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-2-right">
+            <div class="svg-box">
+              <svg viewBox="0 0 540 370" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Segoe UI, system-ui, sans-serif">
+                <defs>
+                  <marker id="h-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+                  </marker>
+                </defs>
+                <!-- Q1: Top Left -->
+                <rect x="14" y="14" width="244" height="162" rx="10" fill="#131e36" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="136" y="38" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">1. SIMPLICITY &amp; SURGICAL SCOPE</text>
+                <text x="28" y="62" fill="#f1f5f9" font-size="10.5">• 8 focused modules, zero agentic bloat</text>
+                <text x="28" y="82" fill="#f1f5f9" font-size="10.5">• Thin CLI wrapper (__main__.py)</text>
+                <text x="28" y="102" fill="#f1f5f9" font-size="10.5">• Pure YAML → T-SQL codegen (sqlgen.py)</text>
+                <text x="28" y="122" fill="#94a3b8" font-size="10">• AGENTS.md (33 lines) repo guardrails</text>
+                <rect x="28" y="138" width="216" height="26" rx="5" fill="#192744"/>
+                <text x="136" y="155" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="600">Karpathy: Think Before Coding</text>
+
+                <!-- Q2: Top Right -->
+                <rect x="282" y="14" width="244" height="162" rx="10" fill="#131e36" stroke="#34d399" stroke-width="1.5"/>
+                <text x="404" y="38" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">2. SHIFT-LEFT SENSORS (&lt;0.5s)</text>
+                <text x="296" y="62" fill="#f1f5f9" font-size="10.5">• scripts/verify_harness.py AST sensor</text>
+                <text x="296" y="82" fill="#f1f5f9" font-size="10.5">• Lines &lt;=115 · McCabe CC &lt;=20 · Layering</text>
+                <text x="296" y="102" fill="#f1f5f9" font-size="10.5">• etl validate &amp; az bicep build checks</text>
+                <text x="296" y="122" fill="#94a3b8" font-size="10">• Secret regex scan across repo</text>
+                <rect x="296" y="138" width="216" height="26" rx="5" fill="#192744"/>
+                <text x="404" y="155" text-anchor="middle" fill="#34d399" font-size="10" font-weight="600">Fast Feedback Before Commit</text>
+
+                <!-- Q3: Bottom Right -->
+                <rect x="282" y="196" width="244" height="162" rx="10" fill="#131e36" stroke="#fbbf24" stroke-width="1.5"/>
+                <text x="404" y="220" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-weight="700">3. ANTI-VACUOUS VERIFICATION</text>
+                <text x="296" y="244" fill="#f1f5f9" font-size="10.5">• 54 local tests (31+18+5 harness)</text>
+                <text x="296" y="264" fill="#f1f5f9" font-size="10.5">• tests/test_harness.py synthetic faults</text>
+                <text x="296" y="284" fill="#f1f5f9" font-size="10.5">• Real non-dbo SQL + asyncssh + moto</text>
+                <text x="296" y="304" fill="#94a3b8" font-size="10">• 49 SQL 2022 CI tests (CI Dev Deploy)</text>
+                <rect x="296" y="320" width="216" height="26" rx="5" fill="#192744"/>
+                <text x="404" y="337" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="600">Prove Tests Kill Real Mutations</text>
+
+                <!-- Q4: Bottom Left -->
+                <rect x="14" y="196" width="244" height="162" rx="10" fill="#131e36" stroke="#a78bfa" stroke-width="1.5"/>
+                <text x="136" y="220" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">4. CYBERNETIC STEERING LAW</text>
+                <text x="28" y="244" fill="#f1f5f9" font-size="10.5">• On error: upgrade the harness</text>
+                <text x="28" y="264" fill="#f1f5f9" font-size="10.5">• Actionable remediation in errors</text>
+                <text x="28" y="284" fill="#f1f5f9" font-size="10.5">• Never push to public GitHub repo</text>
+                <text x="28" y="304" fill="#94a3b8" font-size="10">• Live Azure VNet doctor smoke check</text>
+                <rect x="28" y="320" width="216" height="26" rx="5" fill="#192744"/>
+                <text x="136" y="337" text-anchor="middle" fill="#a78bfa" font-size="10" font-weight="600">Never Just Re-Prompt — Guard It</text>
+
+                <!-- Center Hub -->
+                <circle cx="270" cy="186" r="42" fill="#0d1526" stroke="#f1f5f9" stroke-width="2"/>
+                <text x="270" y="182" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="800">AGENT =</text>
+                <text x="270" y="196" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="700">Model+Harness</text>
+
+                <!-- Loop arrows -->
+                <line x1="258" y1="88" x2="280" y2="88" stroke="#38bdf8" stroke-width="2" marker-end="url(#h-arr)"/>
+                <line x1="404" y1="176" x2="404" y2="194" stroke="#38bdf8" stroke-width="2" marker-end="url(#h-arr)"/>
+                <line x1="282" y1="278" x2="260" y2="278" stroke="#38bdf8" stroke-width="2" marker-end="url(#h-arr)"/>
+                <line x1="136" y1="196" x2="136" y2="178" stroke="#38bdf8" stroke-width="2" marker-end="url(#h-arr)"/>
+              </svg>
+            </div>
+            <div class="col">
+              <div class="card">
+                <div class="card-title">Strict Directional Import Layering <span class="badge badge-cyan">No Cycles</span></div>
+                <pre class="code" style="flex:none"><span class="kw">Layer 3 (CLI):</span>     __main__.py
+                        ↓
+<span class="kw">Layer 2 (Orchestrate):</span> load.py · migrate.py · events.py
+                        ↓
+<span class="kw">Layer 1 (Adapters):</span>   sources.py · parse.py · sqlgen.py
+                        ↓
+<span class="kw">Layer 0 (Contracts):</span>  config.py  <span class="cmt">(pure dataclasses + regexes)</span></pre>
+                <p class="body-txt">Enforced by <code>scripts/verify_harness.py</code> (&lt;0.5s) and documented in <code>AGENTS.md</code> (33 lines); zero circular or upward imports.</p>
+              </div>
+              <div class="card card-fill">
+                <div class="card-title">Positive Prompt Injection in Sensors &amp; Errors <span class="badge badge-purple">Self-Healing</span></div>
+                <ul class="clean">
+                  <li><code>scripts/verify_harness.py</code>: Prints <code>[FAIL][check] ... Fix: ...</code> remediation instructions for syntax, complexity, layering, and secret violations.</li>
+                  <li><code>config.py</code>: <code>"key is 944 bytes, the SQL limit for a clustered key is 900"</code></li>
+                  <li><code>migrate.py</code>: <code>"schema 'sales' is owned by 'bad_owner', must be owned by 'dbo'"</code></li>
+                  <li><code>AGENTS.md</code> locks in git remote guardrails (never push to GitHub; Azure DevOps <code>origin</code> only) and LocalDB safety.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Every discovered failure mode (RCSI perms, non-dbo schema, PyPI feed scope, CONCAT_WS NULLs) became an automated check</span>
+          <span>12 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 13: VERIFIED LIVE RESULTS -->
+      <section class="slide" data-title="Verified Results &amp; Live Azure Dev Evidence" data-tag="13 · Proof">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Evidence-First Verification</div>
+            <h2 class="slide-title">Verified Local, CI &amp; Live Azure Dev Deployment Results</h2>
+          </div>
+          <span class="tag-pill">54 Local Tests + CI Dev Deploy (49 CI Tests)</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-4">
+            <div class="kpi">
+              <div class="kpi-val" style="color:var(--green)">54 / 54</div>
+              <div class="kpi-lbl">Local suite (31 unit + 18 LocalDB + 5 harness) &amp; <code>verify_harness.py</code> &lt;0.5s</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-val" style="color:var(--accent)">Verified</div>
+              <div class="kpi-lbl">49 SQL 2022 CI tests + Dev deploy succeeded (prior to <code>test_harness.py</code>)</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-val" style="color:var(--amber)">2 VNet Jobs</div>
+              <div class="kpi-lbl"><code>caj-etl-migrate-dev</code> &amp; <code>caj-etl-doctor-dev</code> Succeeded</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-val" style="color:var(--purple)">0 Secrets</div>
+              <div class="kpi-lbl">Passwordless OIDC WIF (<code>sc-etl-dev</code>) &amp; Entra MSI SQL auth</div>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="card card-fill">
+              <div class="card-title">Live Provisioned Dev Resources <span class="badge badge-green">Verified in Azure</span></div>
+              <table class="tbl">
+                <thead><tr><th>Resource</th><th>Deployed Name / Value</th><th>Role in Architecture</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Shared RG &amp; ACR</strong></td><td><code>rg-etl-shared</code> · <code>acretldev</code></td><td>Stores immutable <code>etl:&lt;buildId&gt;</code> images</td></tr>
+                  <tr><td><strong>Dev Resource Group</strong></td><td><code>rg-etl-dev</code></td><td>Hosts VNet, KV, SB, Log Analytics, ACA Env</td></tr>
+                  <tr><td><strong>VNet &amp; Outbound IP</strong></td><td><code>vnet-etl-dev</code> · NAT <code>203.0.113.10 (&lt;nat-outbound-ip&gt;)</code></td><td>Private SQL path + static allowlist IP</td></tr>
+                  <tr><td><strong>Dev Database</strong></td><td><code>sql-etl-dev.database.windows.net/etldb</code></td><td>Basic SQL DB + Private Endpoint (Entra-only)</td></tr>
+                  <tr><td><strong>Key Vault &amp; SB</strong></td><td><code>kv-etl-dev</code> · <code>sb-etl-dev</code></td><td>Partner secrets + <code>etl-work</code> &amp; <code>etl-events</code></td></tr>
+                  <tr><td><strong>Pipeline WIF</strong></td><td>Service Connection <code>sc-etl-dev</code></td><td>Passwordless OIDC Bicep + ACR + Job trigger</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="col">
+              <div class="card">
+                <div class="card-title">What Tests &amp; CI Dev Deploy Proved <span class="badge badge-cyan">Checked</span></div>
+                <ul class="clean">
+                  <li>Docker image built remotely in ACR (`az acr build`) with Python 3.12 + <code>mssql-python</code> runtime libs.</li>
+                  <li>Non-<code>dbo</code> <code>db_owner</code> migrate + <code>etl_runner</code> bulkcopy + <code>etl_consumer</code> read isolation verified against live SQL Server.</li>
+                  <li>Streaming multi-batch parsing, <code>clear_on_blank</code>, <code>max_reject_ratio</code>, <code>fail_on_zero_loaded</code>, Key Vault TTL cache, Service Bus dispatch/worker/outbox all verified.</li>
+                </ul>
+              </div>
+              <div class="card card-fill">
+                <div class="card-title">Remaining Unverified Surfaces (Before Prod) <span class="badge badge-amber">Explicit Scope</span></div>
+                <ul class="clean">
+                  <li>Real partner S3 bucket, external partner SFTP server, and live Azure Blob container ingestion in VNet.</li>
+                  <li>Production VNet-injected <strong>Azure SQL Managed Instance</strong> target (Dev used Private-Endpoint Basic SQL DB).</li>
+                  <li>High-volume load test (100 MB+ CSV) confirming spool disk cleanup &amp; KEDA multi-worker concurrency.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>Factual scope: 54/54 local tests + verify_harness.py (&lt;0.5s); CI Dev Deploy verified 49 SQL 2022 CI tests + Dev VNet migrate/doctor</span>
+          <span>13 / 14</span>
+        </div>
+      </section>
+
+      <!-- SLIDE 14: ROADMAP & RUNBOOK -->
+      <section class="slide" data-title="Prod Cutover Roadmap &amp; Runbook" data-tag="14 · Roadmap">
+        <div class="slide-head">
+          <div>
+            <div class="eyebrow">Next Steps &amp; Day-2 Operations</div>
+            <h2 class="slide-title">Production Cutover Checklist &amp; Operational Runbook</h2>
+          </div>
+          <span class="tag-pill">Day-2 Ops</span>
+        </div>
+        <div class="slide-body">
+          <div class="grid-2">
+            <div class="card card-fill">
+              <div class="card-title">Production Cutover Checklist <span class="badge badge-purple">4 Steps to Prod</span></div>
+              <table class="tbl">
+                <thead><tr><th>Step</th><th>Action</th><th>Owner</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1. Network &amp; SQL MI</strong></td>
+                    <td>Run <code>infra/network.bicep</code> on SQL MI's VNet (<code>/27</code> subnet + NAT IP), ensure port 1433 NSG rule, verify Entra admin + Directory Readers.</td>
+                    <td>Azure Admin</td>
+                  </tr>
+                  <tr>
+                    <td><strong>2. Prod Infra &amp; Bootstrap</strong></td>
+                    <td>Deploy <code>infra/main.bicep</code> (<code>env=prod</code>, <code>deployJobs=false</code>), add partner secrets to Prod Key Vault, run <code>infra/bootstrap.sql</code> (<code>prod</code>).</td>
+                    <td>Platform / DBA</td>
+                  </tr>
+                  <tr>
+                    <td><strong>3. Azure DevOps Wiring</strong></td>
+                    <td>Configure WIF service connection <code>sc-etl-prod</code>, variable group <code>etl-prod</code>, and manual approval gate on environment <code>etl-prod</code>.</td>
+                    <td>DevOps</td>
+                  </tr>
+                  <tr>
+                    <td><strong>4. Enable Real Feeds</strong></td>
+                    <td>Update <code>config/feeds/*.yaml</code> (real S3/SFTP/Blob, pinned <code>sftp_host_key</code>, remove <code>enabled: false</code>), run <code>caj-etl-sources-prod</code>, toggle <code>deployProd=true</code>.</td>
+                    <td>Data Eng</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="col">
+              <div class="card">
+                <div class="card-title">Day-2 Operations &amp; Troubleshooting <span class="badge badge-cyan">Runbook</span></div>
+                <ul class="clean">
+                  <li><strong>See Failures (Log Analytics):</strong><br><code>ContainerAppConsoleLogs_CL | where Log_s has '"status": "FAILED"'</code></li>
+                  <li><strong>Inspect Rejected Rows (SQL):</strong><br><code>SELECT l.source_path, r.* FROM etl.rejects r JOIN etl.file_ledger l ON l.file_id = r.file_id</code></li>
+                  <li><strong>Replay One File:</strong><br><code>UPDATE etl.file_ledger SET status = 'loading' WHERE file_id = ?</code> → trigger <code>run</code> job.</li>
+                  <li><strong>Targeted Feed Run:</strong> <code>etl run --feed cust_a_orders</code></li>
+                  <li><strong>Instant Rollback:</strong> Redeploy previous ACR <code>imageTag</code> in pipeline.</li>
+                </ul>
+              </div>
+              <div class="card card-fill">
+                <div class="card-title">Architecture Summary <span class="badge badge-green">Ready</span></div>
+                <p class="body-txt">
+                  Simple, auditable, memory-bounded, and strictly typed: <strong>YAML contracts in Git</strong> →
+                  <strong>streaming Python in VNet ACA Jobs</strong> → <strong>transactional T-SQL in SQL MI</strong> →
+                  <strong>isolated <code>consume.*</code> views &amp; Service Bus events</strong>.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-foot">
+          <span>etl-sqlmi-framework · Standalone Presentation · docs/presentation.html</span>
+          <span>14 / 14</span>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="controls">
+    <div class="ctrl-group">
+      <a class="btn" href="index.html" title="Back to Landing Page">Home</a>
+      <a class="btn" href="workflows.html" title="Workflow Documentation">Docs</a>
+      <button class="btn" id="prevBtn" title="Previous Slide (Left Arrow)">&larr; Prev</button>
+      <button class="btn" id="nextBtn" title="Next Slide (Right Arrow / Space)">Next &rarr;</button>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-track" id="progressTrack" title="Click to jump">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <span class="counter" id="counter">01 / 14</span>
+    </div>
+    <div class="ctrl-group">
+      <button class="btn" id="overviewBtn" title="Slide Overview Grid (G)">Grid</button>
+      <button class="btn" id="notesBtn" title="Toggle Speaker Notes (N)">Notes</button>
+      <button class="btn" id="themeBtn" title="Toggle Dark/Light Theme (T)">Theme</button>
+      <button class="btn" id="printBtn" title="Print / Export PDF">PDF</button>
+    </div>
+  </footer>
+</div>
+
+<aside class="notes-drawer" id="notesDrawer">
+  <div class="notes-head">
+    <span id="notesTitle">Speaker Notes</span>
+    <button class="btn" id="closeNotesBtn" style="padding:2px 8px;font-size:11px">Close (N)</button>
+  </div>
+  <div class="notes-body" id="notesBody"></div>
+</aside>
+
+<div class="overview-modal" id="overviewModal">
+  <div class="overview-top">
+    <h3 style="font-size:18px;font-weight:700">Slide Overview (14 Slides)</h3>
+    <button class="btn" id="closeOverviewBtn">Close (Esc / G)</button>
+  </div>
+  <div class="overview-grid" id="overviewGrid"></div>
+</div>
+
+<script>
+(function () {
+  const NOTES = [
+    "Slide 1: Introduce etl-sqlmi-framework as a lightweight, production-hardened CSV ingestion platform built specifically for VNet-injected Azure SQL Managed Instance. Highlight the headline numbers: 8 focused Python modules, 7 Container Apps Jobs, 54/54 passing local tests (31 unit + 18 LocalDB integration + 5 harness) plus scripts/verify_harness.py (<0.5s), and verified Azure DevOps CI Dev Deploy (49 SQL 2022 CI tests prior to adding test_harness.py).",
+    "Slide 2: Explain why Azure Container Apps Jobs won over SQL MI internal ML Services (outbound S3/SFTP blocked, requires SQL 2022 update policy), CLR, ADF, or Databricks. Emphasize the clean split: Python handles network protocols, streaming, and bulkcopy; T-SQL handles set-based validation, dedup, versioned upsert, and transactional outbox.",
+    "Slide 3: Walk through the network and identity boundary. External S3/SFTP traffic exits via a NAT Gateway with a static outbound IP (203.0.113.10 in Dev) for partner allowlists. Inside the VNet, ACA Jobs use passwordless Managed Identities (id-etl-migrate vs id-etl-run) and connect to SQL over port 1433. Schemas owned by dbo allow stored procedures to write dbo tables without granting direct table writes to etl_runner.",
+    "Slide 4: Show how onboarding a customer or column is just a Git PR. Explain config.py's security guardrails: strict lowercase regexes prevent SQL injection, clustered PK size is bounded at 900 bytes, and Phase 1/2 governance options (clear_on_blank, max_reject_ratio, fail_on_zero_loaded, recursive) are validated offline via 'etl validate'.",
+    "Slide 5: Trace the operational flow from scheduled dispatch ('etl dispatch' every 30 min -> Service Bus 'etl-work' queue) to KEDA-scaled workers (0 to 10 replicas with AutoLockRenewer). Explain sp_getapplock concurrency safety, Key Vault SecretClient 300s TTL caching, already_done metadata-only skip, and the 7 CLI commands.",
+    "Slide 6: Detail the memory-bounded streaming pipeline designed for 2 GiB ACA containers. S3, SFTP, and Blob open binary streams; non-seekable streams compute SHA-256 in 64 KiB chunks through SpooledTemporaryFile(max_size=8 MiB); parse_stream validates headers before touching the ledger and yields <=25,000-row batches into clustered stg.<dataset> and etl.rejects via cur.bulkcopy.",
+    "Slide 7: Walk through the generated T-SQL usp_promote_<dataset> state machine. Everything runs inside one XACT_ABORT ON transaction: UPDLOCK on file_ledger, #typed validation (trim, ISO yyyy-mm-dd, TRY_CAST, CONCAT_WS), ROW_NUMBER() dedup, optional quality gates (fail_on_zero_loaded / max_reject_ratio), and either the failed branch or atomic monotonic upsert + outbox insert.",
+    "Slide 8: Review the 8 business & edge-case invariants verified by tests/test_integration.py against real SQL Server: blank-value no-change vs clear_on_blank, late older files not overwriting newer rows, partner revert uploads with identical SHA-256 reapplying, ambiguous date rejection, extra-delimiter isolation, and crash recovery superseding stale loading attempts.",
+    "Slide 9: Explain multi-consumer isolation. READ_COMMITTED_SNAPSHOT ON lets BI and downstream readers query consume.<dataset> views via the etl_consumer role without blocking or seeing uncommitted ETL batches, while direct base-table access is denied. Meanwhile, etl.event_outbox relays idempotent events to Service Bus etl-events topic with SQL-filtered sub-analytics and sub-alerts subscriptions.",
+    "Slide 10: Cover the modular Bicep architecture (shared.bicep, network.bicep, dev-sql.bicep, main.bicep, acr-pull.bicep) and the two-pass bootstrap flow (deployJobs=false -> bootstrap.sql -> deployJobs=true). Point out how all 7 ACA Jobs share one container image with different args, identities, and KEDA/cron triggers.",
+    "Slide 11: Walk through the 3-stage Azure DevOps pipeline. Test runs on every commit using Azure Artifacts feed your-ado-org and an ephemeral SQL Server 2022 Docker container (49 tests passed in CI Dev Deploy prior to adding test_harness.py). Dev builds once in ACR ('az acr build'), deploys Bicep via secretless OIDC Workload Identity Federation (sc-etl-dev), and runs migrate/doctor inside the VNet. Prod adds an approval gate and promotes the exact tested image tag.",
+    "Slide 12: Connect the codebase to Karpathy Coding Guidelines and Harness Engineering (Agent = Model + Harness). Highlight AGENTS.md (33 lines), scripts/verify_harness.py (<0.5s shift-left AST sensor enforcing <=115 lines, <=20 McCabe CC, directional layering, and secret scanning with actionable Fix hints), and anti-vacuous verification in tests/test_harness.py plus real-SQL tests.",
+    "Slide 13: Present verified proof strictly and transparently: 54/54 local tests passing (31 unit + 18 LocalDB + 5 harness) and scripts/verify_harness.py (<0.5s), Bicep builds clean, and Azure DevOps CI Dev Deploy succeeded in Dev (49 SQL 2022 CI tests prior to adding test_harness.py, plus VNet migrate/doctor passing against sql-etl-dev). Call out clearly what remains to be verified during Prod cutover (live partner S3/SFTP/Blob, Prod SQL MI, large-file soak test).",
+    "Slide 14: Close with the concrete 4-step Prod cutover checklist (SQL MI VNet subnet/NSG, Prod main.bicep + bootstrap.sql, sc-etl-prod + approval gate, enable real feeds) and the Day-2 Kusto/SQL/CLI operational runbook."
+  ];
+
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total = slides.length;
+  let current = 0;
+
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const counter = document.getElementById('counter');
+  const progressFill = document.getElementById('progressFill');
+  const progressTrack = document.getElementById('progressTrack');
+  const notesBtn = document.getElementById('notesBtn');
+  const notesDrawer = document.getElementById('notesDrawer');
+  const notesTitle = document.getElementById('notesTitle');
+  const notesBody = document.getElementById('notesBody');
+  const closeNotesBtn = document.getElementById('closeNotesBtn');
+  const overviewBtn = document.getElementById('overviewBtn');
+  const overviewModal = document.getElementById('overviewModal');
+  const overviewGrid = document.getElementById('overviewGrid');
+  const closeOverviewBtn = document.getElementById('closeOverviewBtn');
+  const themeBtn = document.getElementById('themeBtn');
+  const printBtn = document.getElementById('printBtn');
+
+  function buildOverview() {
+    overviewGrid.innerHTML = '';
+    slides.forEach((s, idx) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'ov-card' + (idx === current ? ' current' : '');
+      const num = document.createElement('div');
+      num.className = 'ov-num';
+      num.textContent = s.dataset.tag || String(idx + 1).padStart(2, '0');
+      const title = document.createElement('div');
+      title.className = 'ov-title';
+      title.textContent = s.dataset.title || ('Slide ' + (idx + 1));
+      card.appendChild(num);
+      card.appendChild(title);
+      card.addEventListener('click', () => {
+        goTo(idx);
+        toggleOverview(false);
+      });
+      overviewGrid.appendChild(card);
+    });
+  }
+
+  function goTo(index) {
+    current = Math.max(0, Math.min(total - 1, index));
+    slides.forEach((s, idx) => s.classList.toggle('active', idx === current));
+    prevBtn.disabled = current === 0;
+    nextBtn.disabled = current === total - 1;
+    const label = String(current + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0');
+    counter.textContent = label;
+    progressFill.style.width = (((current + 1) / total) * 100).toFixed(2) + '%';
+    notesTitle.textContent = 'Speaker Notes — ' + (slides[current].dataset.title || label);
+    notesBody.textContent = NOTES[current] || '';
+    if (overviewModal.classList.contains('open')) buildOverview();
+    try { history.replaceState(null, '', '#slide-' + (current + 1)); } catch (_) {}
+  }
+
+  function toggleNotes(force) {
+    const open = typeof force === 'boolean' ? force : !notesDrawer.classList.contains('open');
+    notesDrawer.classList.toggle('open', open);
+    notesBtn.classList.toggle('active', open);
+  }
+
+  function toggleOverview(force) {
+    const open = typeof force === 'boolean' ? force : !overviewModal.classList.contains('open');
+    overviewModal.classList.toggle('open', open);
+    overviewBtn.classList.toggle('active', open);
+    if (open) buildOverview();
+  }
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    const next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    html.setAttribute('data-theme', next);
+    themeBtn.textContent = next === 'light' ? 'Dark' : 'Light';
+  }
+
+  prevBtn.addEventListener('click', () => goTo(current - 1));
+  nextBtn.addEventListener('click', () => goTo(current + 1));
+  notesBtn.addEventListener('click', () => toggleNotes());
+  closeNotesBtn.addEventListener('click', () => toggleNotes(false));
+  overviewBtn.addEventListener('click', () => toggleOverview());
+  closeOverviewBtn.addEventListener('click', () => toggleOverview(false));
+  themeBtn.addEventListener('click', toggleTheme);
+  printBtn.addEventListener('click', () => window.print());
+
+  progressTrack.addEventListener('click', (e) => {
+    const rect = progressTrack.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    goTo(Math.min(total - 1, Math.floor(ratio * total)));
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+      e.preventDefault();
+      goTo(current + 1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      goTo(current - 1);
+    } else if (e.key === 'Home') {
+      goTo(0);
+    } else if (e.key === 'End') {
+      goTo(total - 1);
+    } else if (e.key === 'n' || e.key === 'N') {
+      toggleNotes();
+    } else if (e.key === 'g' || e.key === 'G') {
+      toggleOverview();
+    } else if (e.key === 't' || e.key === 'T') {
+      toggleTheme();
+    } else if (e.key === 'Escape') {
+      toggleOverview(false);
+      toggleNotes(false);
+    }
+  });
+
+  function syncFromHash() {
+    const hashMatch = window.location.hash.match(/^#slide-(\d+)$/);
+    if (!hashMatch) return false;
+    const idx = parseInt(hashMatch[1], 10) - 1;
+    if (Number.isFinite(idx) && idx >= 0 && idx < total) {
+      goTo(idx);
+      return true;
+    }
+    return false;
+  }
+
+  window.addEventListener('hashchange', syncFromHash);
+  themeBtn.textContent = 'Light';
+  if (!syncFromHash()) goTo(0);
+})();
+</script>
+</body>
+</html>

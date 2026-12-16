@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workflows &amp; Architecture Guide — etl-sqlmi-framework</title>
+<style>
+  :root {
+    --bg: #070c18;
+    --bg-stage: #0d1526;
+    --surface: #131e36;
+    --surface-2: #192744;
+    --border: #263859;
+    --border-strong: #36507d;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+    --green: #34d399;
+    --green-soft: rgba(52, 211, 153, 0.14);
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.14);
+    --red: #f87171;
+    --red-soft: rgba(248, 113, 113, 0.14);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, 0.14);
+    --code-bg: #080d1a;
+    --code-text: #e2e8f0;
+    --shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+    --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+
+  html[data-theme="light"] {
+    --bg: #e2e8f0;
+    --bg-stage: #ffffff;
+    --surface: #f8fafc;
+    --surface-2: #f1f5f9;
+    --border: #cbd5e1;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-dim: #64748b;
+    --accent: #0284c7;
+    --accent-soft: rgba(2, 132, 199, 0.10);
+    --green: #059669;
+    --green-soft: rgba(5, 150, 105, 0.10);
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.11);
+    --red: #dc2626;
+    --red-soft: rgba(220, 38, 38, 0.10);
+    --purple: #7c3aed;
+    --purple-soft: rgba(124, 58, 237, 0.10);
+    --code-bg: #0f172a;
+    --code-text: #f1f5f9;
+    --shadow: 0 14px 36px rgba(15, 23, 42, 0.12);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { scroll-behavior: auto; }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Top sticky navigation */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--bg-stage);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+  }
+
+  .topbar-inner {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 12px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--text);
+    font-weight: 750;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+  }
+
+  .brand-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--border-strong);
+  }
+
+  .nav-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .nav-link {
+    text-decoration: none;
+    color: var(--text-muted);
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+  }
+
+  .nav-link:hover {
+    color: var(--text);
+    background: var(--surface);
+    border-color: var(--border);
+  }
+
+  .nav-link.active {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--border-strong);
+  }
+
+  .btn {
+    cursor: pointer;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    transition: all 0.15s ease;
+  }
+
+  .btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* Main layout */
+  .shell {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 24px 22px 64px;
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 26px;
+    align-items: start;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 76px;
+    background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+
+  .sidebar-title {
+    font-size: 11px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    margin: 0 0 10px 8px;
+  }
+
+  .toc-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .toc-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 550;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border-left: 2px solid transparent;
+    transition: all 0.15s ease;
+  }
+
+  .toc-link:hover, .toc-link.current {
+    color: var(--text);
+    background: var(--surface);
+    border-left-color: var(--accent);
+  }
+
+  .toc-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    min-width: 18px;
+  }
+
+  .sidebar-meta {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .content {
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    min-width: 0;
+  }
+
+  .hero {
+    background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 26px 28px;
+    box-shadow: var(--shadow);
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+
+  .hero h1 {
+    margin: 0 0 8px;
+    font-size: clamp(24px, 2.8vw, 34px);
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+  }
+
+  .hero p {
+    margin: 0;
+    color: var(--text-muted);
+    max-width: 80ch;
+    font-size: 15px;
+  }
+
+  .pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .pill {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+  }
+
+  .pill.green { color: var(--green); background: var(--green-soft); border-color: rgba(52, 211, 153, 0.35); }
+  .pill.amber { color: var(--amber); background: var(--amber-soft); border-color: rgba(251, 191, 36, 0.35); }
+  .pill.purple { color: var(--purple); background: var(--purple-soft); border-color: rgba(167, 139, 250, 0.35); }
+
+  .section-card {
+    background: var(--bg-stage);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px 26px;
+    box-shadow: var(--shadow);
+    scroll-margin-top: 78px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font-size: clamp(19px, 2vw, 24px);
+    letter-spacing: -0.015em;
+  }
+
+  .section-sub {
+    margin: 4px 0 0;
+    color: var(--text-muted);
+    font-size: 13.5px;
+  }
+
+  .diagram-frame {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    margin: 14px 0 18px;
+    overflow-x: auto;
+  }
+
+  .diagram-caption {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 8px;
+    text-align: center;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 14px 0;
+  }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin: 14px 0;
+  }
+
+  .info-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    scroll-margin-top: 78px;
+  }
+
+  .info-box h3 {
+    margin: 0 0 6px;
+    font-size: 14.5px;
+    color: var(--text);
+  }
+
+  .info-box p, .info-box li {
+    font-size: 13.5px;
+    color: var(--text-muted);
+    margin: 0;
+  }
+
+  .info-box ul, .info-box ol {
+    margin: 6px 0 0;
+    padding-left: 18px;
+  }
+
+  .info-box li + li { margin-top: 4px; }
+
+  .callout {
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 12px 14px;
+    border-radius: 0 10px 10px 0;
+    font-size: 13.5px;
+    margin: 14px 0;
+  }
+
+  .callout.green { border-left-color: var(--green); background: var(--green-soft); }
+  .callout.amber { border-left-color: var(--amber); background: var(--amber-soft); }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-size: 13.5px;
+  }
+
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  th, td {
+    text-align: left;
+    padding: 9px 11px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  th {
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    background: var(--surface);
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--surface-2);
+    color: var(--accent);
+  }
+
+  details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+
+  summary {
+    cursor: pointer;
+    padding: 10px 14px;
+    font-size: 13.5px;
+    font-weight: 650;
+    color: var(--text);
+    background: var(--surface-2);
+    user-select: none;
+  }
+
+  summary:hover { color: var(--accent); }
+
+  pre {
+    margin: 0;
+    padding: 14px 16px;
+    background: var(--code-bg);
+    color: var(--code-text);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+    overflow-x: auto;
+  }
+
+  .step-list {
+    counter-reset: step;
+    list-style: none;
+    padding: 0;
+    margin: 12px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .step-list li {
+    counter-increment: step;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 14px 11px 44px;
+    position: relative;
+    font-size: 13.5px;
+    color: var(--text-muted);
+  }
+
+  .step-list li::before {
+    content: counter(step);
+    position: absolute;
+    left: 12px;
+    top: 11px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--border-strong);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .step-list strong { color: var(--text); }
+
+  footer {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 18px 22px 36px;
+    color: var(--text-dim);
+    font-size: 12.5px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  @media (max-width: 960px) {
+    .topbar {
+      position: static;
+    }
+    .section-card, .info-box {
+      scroll-margin-top: 16px;
+    }
+    .shell {
+      grid-template-columns: 1fr;
+      padding: 16px 14px 48px;
+    }
+    .sidebar {
+      position: static;
+    }
+    .grid-2, .grid-3 {
+      grid-template-columns: 1fr;
+    }
+    .section-card, .hero {
+      padding: 18px 16px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">
+      <span>etl-sqlmi-framework</span>
+      <span class="brand-badge">Workflows</span>
+    </a>
+    <nav class="nav-group" aria-label="Primary navigation">
+      <a class="nav-link" href="index.html">Overview</a>
+      <a class="nav-link" href="presentation.html">14-Slide Deck</a>
+      <a class="nav-link active" href="workflows.html">Workflows &amp; Runbooks</a>
+      <button class="btn" id="toggleDetailsBtn" type="button">Expand All Code</button>
+      <button class="btn" id="themeBtn" type="button" aria-label="Toggle color theme">Light Mode</button>
+    </nav>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" aria-label="Table of contents">
+    <div class="sidebar-title">Sections</div>
+    <ul class="toc-list">
+      <li><a class="toc-link" href="#topology"><span class="toc-num">01</span>Topology &amp; Security</a></li>
+      <li><a class="toc-link" href="#dispatch"><span class="toc-num">02</span>Dispatch &amp; KEDA Worker</a></li>
+      <li><a class="toc-link" href="#streaming"><span class="toc-num">03</span>Streaming Parse &amp; Bulkcopy</a></li>
+      <li><a class="toc-link" href="#tsql"><span class="toc-num">04</span>T-SQL Promotion &amp; Ledger</a></li>
+      <li><a class="toc-link" href="#consumers"><span class="toc-num">05</span>Multi-Consumer Contracts</a></li>
+      <li><a class="toc-link" href="#cicd"><span class="toc-num">06</span>CI/CD &amp; Runbooks</a></li>
+    </ul>
+    <div class="sidebar-meta">
+      <div><strong>Runtime:</strong> Python 3.12 + T-SQL</div>
+      <div><strong>Scale:</strong> Container Apps Jobs + Service Bus</div>
+      <div><strong>Auth:</strong> User-Assigned MSI + OIDC WIF</div>
+    </div>
+  </aside>
+
+  <main class="content">
+    <section class="hero">
+      <div class="eyebrow">Engineering Reference &amp; Operational Runbooks</div>
+      <h1>Streaming CSV ETL Architecture &amp; Workflow Guide</h1>
+      <p>
+        End-to-end technical walkthrough of how delimited partner feeds move from Amazon S3, SFTP, and Azure Blob
+        into Azure SQL Managed Instance (or Azure SQL Database with Private Endpoint in Dev), combining bounded-memory
+        Python streaming with transactional T-SQL validation, deduplication, version protection, and outbox publishing.
+      </p>
+      <div class="pill-row">
+        <span class="pill green">RCSI Non-Blocking Reads</span>
+        <span class="pill">parse_stream (25k batches)</span>
+        <span class="pill">SpooledTemporaryFile (8 MiB)</span>
+        <span class="pill purple">Service Bus Queue + Filtered Topic</span>
+        <span class="pill amber">Key Vault 300s TTL Cache</span>
+      </div>
+    </section>
+
+    <!-- SECTION 1: TOPOLOGY & SECURITY -->
+    <section class="section-card" id="topology">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">01 · Network &amp; Identity Plane</div>
+          <h2>System Topology &amp; Least-Privilege Security Model</h2>
+          <p class="section-sub">Private VNet execution via Azure Container Apps Jobs, static NAT egress, and passwordless Managed Identities.</p>
+        </div>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 980 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="End-to-end network and identity architecture diagram">
+          <defs>
+            <marker id="arr1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+            <marker id="arr1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+            </marker>
+            <marker id="arr1-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+            </marker>
+          </defs>
+
+          <!-- External Sources -->
+          <rect x="16" y="34" width="168" height="218" rx="10" fill="#131e36" stroke="#36507d" stroke-width="1.5"/>
+          <text x="100" y="56" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="700">EXTERNAL SOURCES</text>
+          <rect x="30" y="72" width="140" height="44" rx="7" fill="#192744" stroke="#38bdf8"/>
+          <text x="100" y="92" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">Amazon S3</text>
+          <text x="100" y="108" text-anchor="middle" fill="#94a3b8" font-size="10">s3://bucket/prefix</text>
+          <rect x="30" y="128" width="140" height="44" rx="7" fill="#192744" stroke="#38bdf8"/>
+          <text x="100" y="148" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">Partner SFTP</text>
+          <text x="100" y="164" text-anchor="middle" fill="#94a3b8" font-size="10">Host Key Pinned</text>
+          <rect x="30" y="184" width="140" height="44" rx="7" fill="#192744" stroke="#38bdf8"/>
+          <text x="100" y="204" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">Azure Blob / ADLS</text>
+          <text x="100" y="220" text-anchor="middle" fill="#94a3b8" font-size="10">az://acct/container</text>
+
+          <!-- Shared RG -->
+          <rect x="16" y="280" width="168" height="110" rx="10" fill="#131e36" stroke="#36507d" stroke-width="1.5"/>
+          <text x="100" y="302" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="700">rg-etl-shared</text>
+          <rect x="30" y="316" width="140" height="58" rx="7" fill="#192744" stroke="#fbbf24"/>
+          <text x="100" y="338" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700">Shared ACR</text>
+          <text x="100" y="354" text-anchor="middle" fill="#94a3b8" font-size="10">acretlshared</text>
+          <text x="100" y="367" text-anchor="middle" fill="#64748b" font-size="9">AcrPull via MSI</text>
+
+          <!-- VNet Boundary -->
+          <rect x="218" y="18" width="746" height="384" rx="12" fill="#0d1526" stroke="#38bdf8" stroke-dasharray="6 4" stroke-width="1.5"/>
+          <text x="234" y="40" fill="#38bdf8" font-size="11.5" font-weight="700">VNet: vnet-etl-dev (10.20.0.0/16) &amp; Managed Identities (No Passwords)</text>
+
+          <!-- NAT Gateway -->
+          <rect x="234" y="96" width="124" height="94" rx="8" fill="#192744" stroke="#fbbf24"/>
+          <text x="296" y="120" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700">NAT Gateway</text>
+          <text x="296" y="138" text-anchor="middle" fill="#f1f5f9" font-size="11">Static Egress IP</text>
+          <text x="296" y="156" text-anchor="middle" fill="#94a3b8" font-size="10.5">203.0.113.10</text>
+          <text x="296" y="174" text-anchor="middle" fill="#64748b" font-size="9.5">Allowlisted by SFTP/S3</text>
+
+          <!-- Container Apps Environment -->
+          <rect x="388" y="60" width="290" height="200" rx="10" fill="#131e36" stroke="#34d399" stroke-width="1.5"/>
+          <text x="533" y="80" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">cae-etl-dev (internal: true, /27)</text>
+          <rect x="404" y="94" width="124" height="44" rx="6" fill="#192744" stroke="#36507d"/>
+          <text x="466" y="114" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">dispatch (*/30)</text>
+          <text x="466" y="129" text-anchor="middle" fill="#94a3b8" font-size="9.5">id-etl-run-dev</text>
+
+          <rect x="538" y="94" width="124" height="44" rx="6" fill="#192744" stroke="#34d399"/>
+          <text x="600" y="114" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">worker (KEDA 0..10)</text>
+          <text x="600" y="129" text-anchor="middle" fill="#94a3b8" font-size="9.5">id-etl-run-dev</text>
+
+          <rect x="404" y="150" width="124" height="44" rx="6" fill="#192744" stroke="#36507d"/>
+          <text x="466" y="170" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">outbox (*/5)</text>
+          <text x="466" y="185" text-anchor="middle" fill="#94a3b8" font-size="9.5">publish-outbox</text>
+
+          <rect x="538" y="150" width="124" height="44" rx="6" fill="#192744" stroke="#36507d"/>
+          <text x="600" y="170" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">run / doctor / sources</text>
+          <text x="600" y="185" text-anchor="middle" fill="#94a3b8" font-size="9.5">Manual Jobs</text>
+
+          <rect x="404" y="204" width="258" height="42" rx="6" fill="#192744" stroke="#a78bfa"/>
+          <text x="533" y="222" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">migrate (Manual / Deploy Job)</text>
+          <text x="533" y="237" text-anchor="middle" fill="#94a3b8" font-size="9.5">id-etl-migrate-dev (db_owner)</text>
+
+          <!-- Platform Services -->
+          <rect x="388" y="280" width="136" height="96" rx="8" fill="#192744" stroke="#fbbf24"/>
+          <text x="456" y="304" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700">Key Vault</text>
+          <text x="456" y="322" text-anchor="middle" fill="#f1f5f9" font-size="10.5">kv-etl-dev</text>
+          <text x="456" y="338" text-anchor="middle" fill="#94a3b8" font-size="9.5">RBAC + Purge Prot.</text>
+          <text x="456" y="354" text-anchor="middle" fill="#94a3b8" font-size="9.5">300s TTL Cache</text>
+
+          <rect x="540" y="280" width="138" height="96" rx="8" fill="#192744" stroke="#a78bfa"/>
+          <text x="609" y="304" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700">Service Bus</text>
+          <text x="609" y="322" text-anchor="middle" fill="#f1f5f9" font-size="10.5">sb-etl-dev</text>
+          <text x="609" y="338" text-anchor="middle" fill="#94a3b8" font-size="9.5">Queue: etl-work</text>
+          <text x="609" y="354" text-anchor="middle" fill="#94a3b8" font-size="9.5">Topic: etl-events</text>
+
+          <!-- SQL Engine -->
+          <rect x="716" y="60" width="228" height="200" rx="10" fill="#131e36" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="830" y="82" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">SQL Engine (Port 1433)</text>
+          <text x="830" y="99" text-anchor="middle" fill="#94a3b8" font-size="10">Prod: VNet SQL MI | Dev: PE + etldb</text>
+          <rect x="734" y="114" width="192" height="42" rx="6" fill="#192744" stroke="#36507d"/>
+          <text x="830" y="133" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">stg.* &amp; etl.* (AUTHORIZATION dbo)</text>
+          <text x="830" y="148" text-anchor="middle" fill="#94a3b8" font-size="9.5">file_ledger, rejects, event_outbox</text>
+          <rect x="734" y="166" width="192" height="36" rx="6" fill="#192744" stroke="#34d399"/>
+          <text x="830" y="188" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">dbo.* + etl.usp_promote_*</text>
+          <rect x="734" y="210" width="192" height="36" rx="6" fill="#192744" stroke="#a78bfa"/>
+          <text x="830" y="232" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">consume.* Views (etl_consumer)</text>
+
+          <!-- Log Analytics & Consumers -->
+          <rect x="716" y="280" width="228" height="96" rx="8" fill="#192744" stroke="#36507d"/>
+          <text x="830" y="304" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700">Observability &amp; Consumers</text>
+          <text x="830" y="324" text-anchor="middle" fill="#94a3b8" font-size="10">Log Analytics: log-etl-dev (JSON stdout)</text>
+          <text x="830" y="342" text-anchor="middle" fill="#94a3b8" font-size="10">Optional Event Hubs: etl-status</text>
+          <text x="830" y="360" text-anchor="middle" fill="#34d399" font-size="10">BI / Apps read consume.* via RCSI</text>
+
+          <!-- Connectors -->
+          <line x1="184" y1="143" x2="232" y2="143" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr1)"/>
+          <line x1="358" y1="143" x2="386" y2="143" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr1)"/>
+          <path d="M 184 345 L 368 345 L 368 180 L 386 180" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr1)"/>
+          <line x1="456" y1="260" x2="456" y2="278" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#arr1)"/>
+          <line x1="609" y1="260" x2="609" y2="278" stroke="#a78bfa" stroke-width="1.6" marker-end="url(#arr1-p)"/>
+          <line x1="678" y1="160" x2="714" y2="160" stroke="#34d399" stroke-width="2" marker-end="url(#arr1-g)"/>
+          <line x1="678" y1="230" x2="714" y2="298" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr1)"/>
+        </svg>
+        <div class="diagram-caption">Figure 1 — VNet-isolated runtime with static NAT IP, private SQL endpoint/MI connectivity, and passwordless User-Assigned Managed Identities.</div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Principal / Guard</th>
+              <th>Azure &amp; SQL Role</th>
+              <th>Allowed Actions</th>
+              <th>Blocked Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>id-etl-migrate-&lt;env&gt;</code></td>
+              <td><code>db_owner</code> (target DB only), <code>AcrPull</code></td>
+              <td>Idempotently create/extend schemas, tables, <code>consume.*</code> views, <code>usp_promote_*</code>, and roles</td>
+              <td>No Key Vault secret access; no Service Bus access</td>
+            </tr>
+            <tr>
+              <td><code>id-etl-run-&lt;env&gt;</code></td>
+              <td><code>etl_runner</code>, <code>Key Vault Secrets User</code>, Service Bus Sender &amp; Receiver, <code>AcrPull</code></td>
+              <td>Read/write <code>etl.file_ledger</code>, <code>etl.rejects</code>, <code>etl.event_outbox</code>, <code>stg.*</code>; execute <code>etl.*</code> procs</td>
+              <td>Cannot DDL/alter tables or directly query/write final <code>&lt;schema&gt;.&lt;table&gt;</code> (writes occur inside <code>AUTHORIZATION dbo</code> proc)</td>
+            </tr>
+            <tr>
+              <td><code>id-consumer-*</code></td>
+              <td><code>etl_consumer</code></td>
+              <td><code>SELECT</code> on <code>SCHEMA::consume</code> views with non-blocking RCSI</td>
+              <td>Denied <code>SELECT</code> on base tables, <code>stg.*</code>, and <code>etl.*</code></td>
+            </tr>
+            <tr>
+              <td><code>config.py</code> &amp; <code>sources.py</code></td>
+              <td>Pre-SQL &amp; Transport Guards</td>
+              <td>Strict <code>NAME</code> regex <code>^[a-z][a-z0-9_]{0,62}$</code>, <code>TYPE</code> whitelist, <code>&lt;=900</code> byte PK check, SFTP <code>HostKeyEntry</code> pinning</td>
+              <td>Refuses unsafe SQL identifiers, oversized clustered keys, and unknown SFTP host keys</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 2: DISPATCH & KEDA WORKER -->
+    <section class="section-card" id="dispatch">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">02 · Queue-Driven Orchestration</div>
+          <h2>Dispatch &rarr; Service Bus &rarr; KEDA Worker &rarr; Key Vault Cache</h2>
+          <p class="section-sub">Fan-out queueing across feeds with automatic KEDA replica scaling, lock renewal, and 300-second on-demand secret caching.</p>
+        </div>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 980 310" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dispatch to Service Bus to KEDA Worker and Key Vault Cache sequence">
+          <defs>
+            <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+            <marker id="arr2-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+            </marker>
+            <marker id="arr2-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+            </marker>
+          </defs>
+
+          <!-- Step 1: Dispatch -->
+          <rect x="18" y="42" width="166" height="118" rx="9" fill="#192744" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="101" y="66" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">1. caj-etl-dispatch</text>
+          <text x="101" y="85" text-anchor="middle" fill="#f1f5f9" font-size="11">Cron: */30 * * * *</text>
+          <text x="101" y="103" text-anchor="middle" fill="#94a3b8" font-size="10">etl dispatch</text>
+          <text x="101" y="121" text-anchor="middle" fill="#94a3b8" font-size="9.5">1 ServiceBusMessage</text>
+          <text x="101" y="136" text-anchor="middle" fill="#94a3b8" font-size="9.5">per enabled feed</text>
+
+          <!-- Step 2: Queue -->
+          <rect x="220" y="42" width="180" height="118" rx="9" fill="#192744" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="310" y="66" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700">2. Queue: etl-work</text>
+          <text x="310" y="85" text-anchor="middle" fill="#f1f5f9" font-size="11">Payload: {"feed": name}</text>
+          <text x="310" y="103" text-anchor="middle" fill="#94a3b8" font-size="10">lockDuration: PT5M</text>
+          <text x="310" y="119" text-anchor="middle" fill="#94a3b8" font-size="10">maxDeliveryCount: 5</text>
+          <text x="310" y="135" text-anchor="middle" fill="#94a3b8" font-size="10">KEDA poll: 15s (0..10)</text>
+
+          <!-- Step 3: Worker -->
+          <rect x="436" y="30" width="248" height="142" rx="9" fill="#131e36" stroke="#34d399" stroke-width="1.5"/>
+          <text x="560" y="54" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">3. caj-etl-worker (Event Job)</text>
+          <text x="560" y="74" text-anchor="middle" fill="#f1f5f9" font-size="11">etl worker --max-messages 10</text>
+          <text x="560" y="92" text-anchor="middle" fill="#94a3b8" font-size="10">AutoLockRenewer (3600s max)</text>
+          <text x="560" y="110" text-anchor="middle" fill="#94a3b8" font-size="10">sp_getapplock load:&lt;cust&gt;:&lt;ds&gt;</text>
+          <text x="560" y="128" text-anchor="middle" fill="#94a3b8" font-size="10">_run_feeds() -&gt; load.run_feed()</text>
+          <text x="560" y="146" text-anchor="middle" fill="#34d399" font-size="10">Best-effort publish_outbox()</text>
+
+          <!-- Step 4: Outcomes -->
+          <rect x="724" y="28" width="236" height="64" rx="8" fill="#192744" stroke="#34d399"/>
+          <text x="842" y="52" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">complete_message(msg)</text>
+          <text x="842" y="70" text-anchor="middle" fill="#94a3b8" font-size="10">Feed ran cleanly (or busy skip)</text>
+
+          <rect x="724" y="110" width="236" height="64" rx="8" fill="#192744" stroke="#f87171"/>
+          <text x="842" y="134" text-anchor="middle" fill="#f87171" font-size="11.5" font-weight="700">dead_letter_message(msg)</text>
+          <text x="842" y="152" text-anchor="middle" fill="#94a3b8" font-size="10">invalid_message | unknown_feed | feed_failed</text>
+
+          <!-- Key Vault Cache Box -->
+          <rect x="220" y="196" width="520" height="92" rx="9" fill="#192744" stroke="#fbbf24" stroke-width="1.5"/>
+          <text x="480" y="218" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700">4. On-Demand Secret Resolution: sources._secret(feed, name)</text>
+          <text x="480" y="238" text-anchor="middle" fill="#f1f5f9" font-size="10.5">os.environ["&lt;PREFIX&gt;_&lt;NAME&gt;"] -&gt; _SECRET_CACHE (TTL 300s) -&gt; SecretClient(KEY_VAULT_URL)</text>
+          <text x="480" y="256" text-anchor="middle" fill="#94a3b8" font-size="10">KV name: feed.secret_names.get(name) or "&lt;prefix&gt;-&lt;name&gt;" (lowercase kebab-case)</text>
+          <text x="480" y="273" text-anchor="middle" fill="#94a3b8" font-size="10">Caches ResourceNotFoundError as None for 300s to avoid repeated KV round-trips</text>
+
+          <!-- Connectors -->
+          <line x1="184" y1="101" x2="218" y2="101" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr2)"/>
+          <line x1="400" y1="101" x2="434" y2="101" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr2)"/>
+          <line x1="684" y1="68" x2="722" y2="60" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr2-g)"/>
+          <line x1="684" y1="132" x2="722" y2="142" stroke="#f87171" stroke-width="1.8" marker-end="url(#arr2-r)"/>
+          <line x1="520" y1="172" x2="520" y2="194" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#arr2)"/>
+        </svg>
+        <div class="diagram-caption">Figure 2 — Service Bus queue fan-out, KEDA autoscaling (0 to maxWorkers), AutoLockRenewer, and Key Vault TTL cache.</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="info-box" id="cli">
+          <h3>CLI Entrypoints (<code>src/etl_framework/__main__.py</code>)</h3>
+          <ul>
+            <li><code>etl validate</code> — checks YAML schema, regexes, types, and key size (&lt;=900B). No SQL or Service Bus needed.</li>
+            <li><code>etl migrate</code> — idempotently provisions schemas, tables, <code>consume.*</code> views, procs, and roles.</li>
+            <li><code>etl doctor [--sql-only] [--feed NAME]</code> — tests SQL login + 1-row <code>bulkcopy</code> rollback, and source listings.</li>
+            <li><code>etl run [--feed NAME]</code> — runs enabled feeds sequentially; relays outbox best-effort; returns 1 on failure.</li>
+            <li><code>etl dispatch [--feed NAME]</code> — enqueues <code>{"feed": name}</code> messages to <code>etl-work</code> (needs <code>SERVICEBUS_NAMESPACE</code> only).</li>
+            <li><code>etl worker [--max-messages N]</code> — drains up to <code>N</code> (default 10) messages from <code>etl-work</code>.</li>
+            <li><code>etl publish-outbox</code> — relays unpublished <code>etl.event_outbox</code> rows to <code>etl-events</code>.</li>
+          </ul>
+        </div>
+        <div class="info-box">
+          <h3>Job Secret Delivery Strategy</h3>
+          <ul>
+            <li><code>worker</code> and <code>sources</code> set <code>KEY_VAULT_URL</code> and fetch partner secrets on demand via <code>SecretClient</code> + <code>DefaultAzureCredential</code> with a 300s TTL cache (<code>SECRET_TTL_SECONDS = 300.0</code>).</li>
+            <li><code>run</code> and <code>sources</code> also accept Container Apps <code>secretRefs</code> (<code>secretsJson</code>) mapped to <code>&lt;PREFIX&gt;_*</code> env vars, checked before Key Vault.</li>
+            <li><code>dispatch</code>, <code>outbox</code>, <code>doctor</code>, and <code>migrate</code> receive zero partner secrets.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: STREAMING PARSE & BULKCOPY -->
+    <section class="section-card" id="streaming">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">03 · Bounded-Memory Streaming</div>
+          <h2>Streaming <code>parse_stream</code> &rarr; <code>SpooledTemporaryFile</code> &rarr; <code>bulkcopy</code></h2>
+          <p class="section-sub">Constant-memory ingestion in 64 KiB stream chunks and 25,000-row bulk-copy batches with non-recursive folder filtering.</p>
+        </div>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 980 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Streaming file hashing, parsing, and bulkcopy pipeline">
+          <defs>
+            <marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+            <marker id="arr3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+            </marker>
+          </defs>
+
+          <rect x="16" y="38" width="166" height="148" rx="9" fill="#192744" stroke="#38bdf8"/>
+          <text x="99" y="62" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">1. List &amp; Skip</text>
+          <text x="99" y="83" text-anchor="middle" fill="#f1f5f9" font-size="10.5">recursive: false</text>
+          <text x="99" y="100" text-anchor="middle" fill="#94a3b8" font-size="9.5">S3 Delimiter="/"</text>
+          <text x="99" y="116" text-anchor="middle" fill="#94a3b8" font-size="9.5">Blob walk_blobs("/")</text>
+          <text x="99" y="138" text-anchor="middle" fill="#34d399" font-size="10">already_done()?</text>
+          <text x="99" y="155" text-anchor="middle" fill="#94a3b8" font-size="9.5">Skip if path+mtime+size</text>
+          <text x="99" y="170" text-anchor="middle" fill="#94a3b8" font-size="9.5">already promoted</text>
+
+          <rect x="212" y="38" width="212" height="148" rx="9" fill="#192744" stroke="#a78bfa"/>
+          <text x="318" y="62" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">2. _seekable_and_hash()</text>
+          <text x="318" y="84" text-anchor="middle" fill="#f1f5f9" font-size="10.5">Read in 64 KiB chunks</text>
+          <text x="318" y="102" text-anchor="middle" fill="#94a3b8" font-size="9.5">Update hashlib.sha256()</text>
+          <text x="318" y="122" text-anchor="middle" fill="#94a3b8" font-size="9.5">Local seekable -&gt; seek(0)</text>
+          <text x="318" y="140" text-anchor="middle" fill="#94a3b8" font-size="9.5">Remote (_ChunkStream / SFTP)</text>
+          <text x="318" y="157" text-anchor="middle" fill="#38bdf8" font-size="10">SpooledTemporaryFile</text>
+          <text x="318" y="172" text-anchor="middle" fill="#64748b" font-size="9.5">8 MiB RAM -&gt; disk spill</text>
+
+          <rect x="454" y="38" width="224" height="148" rx="9" fill="#192744" stroke="#38bdf8"/>
+          <text x="566" y="62" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">3. parse_stream()</text>
+          <text x="566" y="84" text-anchor="middle" fill="#f1f5f9" font-size="10.5">csv.reader(strict=True)</text>
+          <text x="566" y="102" text-anchor="middle" fill="#94a3b8" font-size="9.5">Validate header BEFORE</text>
+          <text x="566" y="118" text-anchor="middle" fill="#94a3b8" font-size="9.5">inserting etl.file_ledger</text>
+          <text x="566" y="138" text-anchor="middle" fill="#94a3b8" font-size="9.5">Ignore extra columns</text>
+          <text x="566" y="155" text-anchor="middle" fill="#34d399" font-size="10">Yield 25,000-row batches</text>
+          <text x="566" y="171" text-anchor="middle" fill="#fbbf24" font-size="9.5">Wrong field count -&gt; rejects</text>
+
+          <rect x="708" y="30" width="254" height="74" rx="8" fill="#192744" stroke="#fbbf24"/>
+          <text x="835" y="54" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-weight="700">4a. bulkcopy -&gt; etl.rejects</text>
+          <text x="835" y="73" text-anchor="middle" fill="#94a3b8" font-size="10">(file_id, line_no, reason, raw)</text>
+          <text x="835" y="90" text-anchor="middle" fill="#64748b" font-size="9.5">timeout=600 | "wrong field count"</text>
+
+          <rect x="708" y="120" width="254" height="74" rx="8" fill="#192744" stroke="#34d399"/>
+          <text x="835" y="144" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">4b. bulkcopy -&gt; stg.&lt;dataset&gt;</text>
+          <text x="835" y="163" text-anchor="middle" fill="#94a3b8" font-size="10">(file_id, line_no, *dataset.columns)</text>
+          <text x="835" y="180" text-anchor="middle" fill="#64748b" font-size="9.5">Clustered on (file_id, line_no)</text>
+
+          <line x1="182" y1="112" x2="210" y2="112" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr3)"/>
+          <line x1="424" y1="112" x2="452" y2="112" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr3)"/>
+          <line x1="678" y1="88" x2="706" y2="68" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr3-a)"/>
+          <line x1="678" y1="138" x2="706" y2="156" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr3)"/>
+        </svg>
+        <div class="diagram-caption">Figure 3 — Streaming SHA-256 spooling and batched 25,000-row bulkcopy into etl.rejects and stg.&lt;dataset&gt;.</div>
+      </div>
+
+      <details>
+        <summary>YAML Config Options Reference (Dataset &amp; Feed options added in Phase 1/2)</summary>
+        <pre># config/datasets/orders.yaml
+name: orders
+table: dbo.orders
+key: [order_id]
+clear_on_blank: []             # optional list of nullable non-key columns cleared to NULL when blank
+columns:
+  order_id: nvarchar(64)
+  order_amount: decimal(18,2)
+  currency_code: nvarchar(10)
+  order_status: nvarchar(32)
+  order_date: date
+
+# config/feeds/cust_b_orders.yaml (illustrative feed options)
+name: cust_b_orders
+customer_id: CUST_B
+dataset: orders
+source: sftp://etl@sftp.partner.example/outbound/orders
+delimiter: "~"
+version_from: filename         # "modified" (default) or "filename"
+filename_date_pattern: "(\\d{8})"
+recursive: false               # false ignores archive/ subfolders in S3 &amp; Blob
+max_reject_ratio: 0.10         # fail file if rejected / total_input &gt; 0.10 (optional)
+fail_on_zero_loaded: true      # fail file if input rows &gt; 0 and 0 valid rows remain
+secret_prefix: CUST_B
+secret_names:                  # optional override: env suffix -&gt; exact Key Vault secret name
+  SFTP_PRIVATE_KEY: partner-b-ed25519-key
+sftp_host_key: "ssh-ed25519 AAAA..."</pre>
+      </details>
+    </section>
+
+    <!-- SECTION 4: T-SQL PROMOTION & LEDGER -->
+    <section class="section-card" id="tsql">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">04 · Set-Based Transactional Engine</div>
+          <h2>T-SQL <code>usp_promote_*</code> &amp; <code>etl.file_ledger</code> Lifecycle</h2>
+          <p class="section-sub">Single-transaction validation, last-line-wins deduplication, quality gates, version protection, and atomic outbox recording.</p>
+        </div>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 980 370" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="etl.file_ledger state machine and usp_promote transaction flow">
+          <defs>
+            <marker id="arr4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+            <marker id="arr4-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+            </marker>
+            <marker id="arr4-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+            </marker>
+          </defs>
+
+          <!-- Left: file_ledger state machine -->
+          <rect x="16" y="18" width="322" height="332" rx="10" fill="#131e36" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="177" y="42" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700">etl.file_ledger State Machine</text>
+
+          <rect x="104" y="64" width="146" height="44" rx="22" fill="#192744" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="177" y="90" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">loading</text>
+
+          <rect x="28" y="182" width="134" height="44" rx="8" fill="#192744" stroke="#34d399" stroke-width="1.6"/>
+          <text x="95" y="208" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">promoted</text>
+
+          <rect x="192" y="182" width="130" height="44" rx="8" fill="#192744" stroke="#f87171" stroke-width="1.6"/>
+          <text x="257" y="208" text-anchor="middle" fill="#f87171" font-size="12" font-weight="700">failed</text>
+
+          <rect x="94" y="284" width="166" height="44" rx="8" fill="#192744" stroke="#fbbf24" stroke-width="1.5"/>
+          <text x="177" y="310" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700">superseded</text>
+
+          <line x1="138" y1="108" x2="98" y2="180" stroke="#34d399" stroke-width="1.7" marker-end="url(#arr4-g)"/>
+          <line x1="216" y1="108" x2="254" y2="180" stroke="#f87171" stroke-width="1.7" marker-end="url(#arr4-r)"/>
+          <line x1="177" y1="108" x2="177" y2="282" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr4)"/>
+          <path d="M 48 182 Q 20 124 102 88" fill="none" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arr4)"/>
+          <path d="M 304 182 Q 332 124 252 88" fill="none" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arr4)"/>
+
+          <text x="48" y="138" fill="#94a3b8" font-size="9">revert (newer mtime)</text>
+          <text x="278" y="138" fill="#94a3b8" font-size="9">retry</text>
+          <text x="177" y="268" text-anchor="middle" fill="#fbbf24" font-size="9">abandoned loading replaced</text>
+
+          <!-- Right: usp_promote_* execution -->
+          <rect x="364" y="18" width="600" height="332" rx="10" fill="#131e36" stroke="#34d399" stroke-width="1.5"/>
+          <text x="664" y="42" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">etl.usp_promote_&lt;dataset&gt; (SET XACT_ABORT ON)</text>
+
+          <rect x="384" y="58" width="268" height="58" rx="8" fill="#192744" stroke="#36507d"/>
+          <text x="518" y="79" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">1. UPDLOCK + sp_getapplock</text>
+          <text x="518" y="96" text-anchor="middle" fill="#94a3b8" font-size="9.5">Lock 'promote:&lt;ds&gt;:&lt;cust&gt;' (Transaction)</text>
+          <text x="518" y="109" text-anchor="middle" fill="#94a3b8" font-size="9.5">If already promoted -&gt; COMMIT &amp; RETURN</text>
+
+          <rect x="676" y="58" width="268" height="58" rx="8" fill="#192744" stroke="#38bdf8"/>
+          <text x="810" y="79" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">2. #typed Validation + etl.rejects</text>
+          <text x="810" y="96" text-anchor="middle" fill="#94a3b8" font-size="9.5">NULLIF(LTRIM(RTRIM(col)), '')</text>
+          <text x="810" y="109" text-anchor="middle" fill="#94a3b8" font-size="9.5">blank key | too long | yyyy-mm-dd | TRY_CAST</text>
+
+          <rect x="384" y="140" width="268" height="58" rx="8" fill="#192744" stroke="#38bdf8"/>
+          <text x="518" y="161" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">3. #src Dedup (Last Line Wins)</text>
+          <text x="518" y="178" text-anchor="middle" fill="#94a3b8" font-size="9.5">ROW_NUMBER() OVER (PARTITION BY keys</text>
+          <text x="518" y="191" text-anchor="middle" fill="#94a3b8" font-size="9.5">ORDER BY line_no DESC) WHERE rn = 1</text>
+
+          <rect x="676" y="140" width="268" height="58" rx="8" fill="#192744" stroke="#fbbf24"/>
+          <text x="810" y="161" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">4. Quality Gate Check</text>
+          <text x="810" y="178" text-anchor="middle" fill="#94a3b8" font-size="9.5">@fail_on_zero_loaded = 1 &amp; @loaded = 0</text>
+          <text x="810" y="191" text-anchor="middle" fill="#94a3b8" font-size="9.5">OR @rejected/@total &gt; @max_reject_ratio</text>
+
+          <rect x="384" y="232" width="268" height="96" rx="8" fill="#192744" stroke="#34d399"/>
+          <text x="518" y="253" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">5a. PASS: Atomic Upsert + Outbox</text>
+          <text x="518" y="271" text-anchor="middle" fill="#f1f5f9" font-size="9.5">UPDATE WHERE @file_time &gt;= f.file_time</text>
+          <text x="518" y="286" text-anchor="middle" fill="#94a3b8" font-size="9.5">COALESCE(s.col, f.col) / clear_on_blank</text>
+          <text x="518" y="301" text-anchor="middle" fill="#94a3b8" font-size="9.5">INSERT NOT EXISTS | ledger = 'promoted'</text>
+          <text x="518" y="316" text-anchor="middle" fill="#34d399" font-size="9.5">INSERT outbox ('etl.batch.promoted.v1')</text>
+
+          <rect x="676" y="232" width="268" height="96" rx="8" fill="#192744" stroke="#f87171"/>
+          <text x="810" y="253" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700">5b. FAIL: Reject Batch + Outbox</text>
+          <text x="810" y="271" text-anchor="middle" fill="#f1f5f9" font-size="9.5">No target table changes applied</text>
+          <text x="810" y="286" text-anchor="middle" fill="#94a3b8" font-size="9.5">ledger = 'failed', rows_loaded = 0</text>
+          <text x="810" y="301" text-anchor="middle" fill="#94a3b8" font-size="9.5">DELETE stg.&lt;dataset&gt;</text>
+          <text x="810" y="316" text-anchor="middle" fill="#f87171" font-size="9.5">INSERT outbox ('etl.batch.failed.v1')</text>
+
+          <line x1="652" y1="87" x2="674" y2="87" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arr4)"/>
+          <path d="M 810 116 L 810 128 L 518 128 L 518 138" fill="none" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arr4)"/>
+          <line x1="652" y1="169" x2="674" y2="169" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arr4)"/>
+          <path d="M 740 198 L 740 214 L 518 214 L 518 230" fill="none" stroke="#34d399" stroke-width="1.6" marker-end="url(#arr4-g)"/>
+          <line x1="836" y1="198" x2="836" y2="230" stroke="#f87171" stroke-width="1.6" marker-end="url(#arr4-r)"/>
+        </svg>
+        <div class="diagram-caption">Figure 4 — etl.file_ledger lifecycle states and single-transaction promotion in etl.usp_promote_&lt;dataset&gt;.</div>
+      </div>
+
+      <ol class="step-list">
+        <li><strong>Ledger Key &amp; Revert Semantics:</strong> <code>etl.file_ledger</code> uniquely keys uploads on <code>(customer_id, dataset, source_path, sha256)</code>. Re-uploading identical bytes with a newer <code>file_time</code> or <code>source_modified</code> resets <code>status = 'loading'</code> so partners can revert safely.</li>
+        <li><strong>Blank-Value Semantics:</strong> <code>sqlgen.update_value()</code> generates <code>COALESCE(s.[col], f.[col])</code> by default ("blank means no change"). Columns listed in <code>Dataset.clear_on_blank</code> generate <code>s.[col]</code> so blanks explicitly clear to <code>NULL</code>.</li>
+        <li><strong>ISO Date Enforcement:</strong> <code>date</code> and <code>datetime2</code> columns must start with <code>yyyy-mm-dd</code> (<code>LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]%'</code>), eliminating locale ambiguity like <code>03/04/2026</code>.</li>
+        <li><strong>Monotonic Version Protection:</strong> <code>WHERE @file_time &gt;= f.file_time</code> prevents delayed older files from overwriting newer records already in the target table.</li>
+      </ol>
+    </section>
+
+    <!-- SECTION 5: MULTI-CONSUMER SERVING -->
+    <section class="section-card" id="consumers">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">05 · Downstream Isolation &amp; Event Contracts</div>
+          <h2>Multi-Consumer Serving (RCSI, <code>consume.*</code>, <code>etl_consumer</code>, Service Bus)</h2>
+          <p class="section-sub">Non-blocking snapshot reads, view-level RBAC isolation, and duplicate-detected Service Bus topic routing.</p>
+        </div>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 980 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Multi-consumer RCSI views and Service Bus outbox fan-out">
+          <defs>
+            <marker id="arr5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+            <marker id="arr5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+            </marker>
+            <marker id="arr5-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+            </marker>
+          </defs>
+
+          <!-- SQL Database Box -->
+          <rect x="16" y="22" width="388" height="216" rx="10" fill="#131e36" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="210" y="44" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">SQL Database (READ_COMMITTED_SNAPSHOT ON)</text>
+
+          <rect x="34" y="62" width="160" height="58" rx="8" fill="#192744" stroke="#34d399"/>
+          <text x="114" y="84" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">dbo.orders</text>
+          <text x="114" y="102" text-anchor="middle" fill="#94a3b8" font-size="9.5">Written by usp_promote_*</text>
+
+          <rect x="226" y="62" width="160" height="58" rx="8" fill="#192744" stroke="#a78bfa"/>
+          <text x="306" y="84" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">consume.orders</text>
+          <text x="306" y="102" text-anchor="middle" fill="#94a3b8" font-size="9.5">View (etl_consumer SELECT)</text>
+
+          <rect x="34" y="148" width="352" height="72" rx="8" fill="#192744" stroke="#fbbf24"/>
+          <text x="210" y="170" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-weight="700">etl.event_outbox (Transactional Outbox)</text>
+          <text x="210" y="189" text-anchor="middle" fill="#f1f5f9" font-size="10">event_id (GUID) | event_type | customer_id | dataset</text>
+          <text x="210" y="206" text-anchor="middle" fill="#94a3b8" font-size="9.5">Indexed on (published_at_utc, created_at_utc)</text>
+
+          <!-- Relay & Topic -->
+          <rect x="444" y="148" width="176" height="72" rx="8" fill="#192744" stroke="#38bdf8"/>
+          <text x="532" y="171" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">Outbox Relay</text>
+          <text x="532" y="189" text-anchor="middle" fill="#94a3b8" font-size="9.5">caj-etl-outbox (*/5) &amp; worker</text>
+          <text x="532" y="205" text-anchor="middle" fill="#f1f5f9" font-size="9.5">message_id = event_id</text>
+
+          <rect x="444" y="34" width="176" height="84" rx="8" fill="#192744" stroke="#a78bfa"/>
+          <text x="532" y="60" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">BI / Apps / APIs</text>
+          <text x="532" y="78" text-anchor="middle" fill="#f1f5f9" font-size="10">Role: etl_consumer</text>
+          <text x="532" y="96" text-anchor="middle" fill="#34d399" font-size="9.5">Zero lock waits via RCSI</text>
+
+          <rect x="660" y="34" width="302" height="186" rx="10" fill="#131e36" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="811" y="58" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">Topic: etl-events (Dup Detect: P1D)</text>
+
+          <rect x="680" y="76" width="262" height="58" rx="8" fill="#192744" stroke="#34d399"/>
+          <text x="811" y="97" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">sub-analytics (promoted-only)</text>
+          <text x="811" y="116" text-anchor="middle" fill="#94a3b8" font-size="9.5">SqlFilter: event_type = 'etl.batch.promoted.v1'</text>
+
+          <rect x="680" y="148" width="262" height="58" rx="8" fill="#192744" stroke="#f87171"/>
+          <text x="811" y="169" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700">sub-alerts (failed-only)</text>
+          <text x="811" y="188" text-anchor="middle" fill="#94a3b8" font-size="9.5">SqlFilter: event_type = 'etl.batch.failed.v1'</text>
+
+          <line x1="194" y1="91" x2="224" y2="91" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr5)"/>
+          <line x1="386" y1="84" x2="442" y2="78" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr5-g)"/>
+          <line x1="386" y1="184" x2="442" y2="184" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr5)"/>
+          <line x1="620" y1="170" x2="678" y2="110" stroke="#34d399" stroke-width="1.6" marker-end="url(#arr5-g)"/>
+          <line x1="620" y1="186" x2="678" y2="177" stroke="#f87171" stroke-width="1.6" marker-end="url(#arr5-r)"/>
+        </svg>
+        <div class="diagram-caption">Figure 5 — Snapshot-isolated consume.* views for etl_consumer and duplicate-detected Service Bus event subscriptions.</div>
+      </div>
+
+      <details>
+        <summary>Outbox Event JSON Envelope (events.publish_outbox)</summary>
+        <pre>{
+  "schema_version": "1",
+  "event_id": "00000000-0000-0000-0000-000000000001",
+  "event_type": "etl.batch.promoted.v1",
+  "customer_id": "CUST_A",
+  "dataset": "orders",
+  "file_id": 42,
+  "rows_loaded": 1250,
+  "rows_rejected": 3,
+  "created_at_utc": "2026-12-16T18:30:00.123000"
+}</pre>
+      </details>
+    </section>
+
+    <!-- SECTION 6: CI/CD & RUNBOOKS -->
+    <section class="section-card" id="cicd">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">06 · Delivery &amp; Operations</div>
+          <h2>Azure DevOps CI/CD (OIDC WIF) &amp; Operational Runbooks</h2>
+          <p class="section-sub">Gated Test &rarr; Dev &rarr; Prod pipeline with zero stored secrets, in-VNet migration, and day-2 operational procedures.</p>
+        </div>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 980 210" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Azure DevOps 3-stage CI/CD pipeline with WIF and deployProd gating">
+          <defs>
+            <marker id="arr6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+            </marker>
+          </defs>
+
+          <rect x="16" y="34" width="278" height="142" rx="10" fill="#192744" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="155" y="58" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">Stage 1: Test (Always)</text>
+          <text x="155" y="80" text-anchor="middle" fill="#f1f5f9" font-size="10.5">PipAuthenticate@1 (your-ado-org feed)</text>
+          <text x="155" y="99" text-anchor="middle" fill="#94a3b8" font-size="10">etl validate (YAML &amp; schema guards)</text>
+          <text x="155" y="118" text-anchor="middle" fill="#94a3b8" font-size="10">Docker SQL Server 2022 + pytest -q</text>
+          <text x="155" y="137" text-anchor="middle" fill="#34d399" font-size="10">PublishTestResults@2 (JUnit XML)</text>
+
+          <rect x="348" y="34" width="286" height="142" rx="10" fill="#192744" stroke="#34d399" stroke-width="1.5"/>
+          <text x="491" y="58" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">Stage 2: Dev (deploy == true)</text>
+          <text x="491" y="80" text-anchor="middle" fill="#f1f5f9" font-size="10.5">WIF: sc-etl-dev | Env: etl-dev</text>
+          <text x="491" y="99" text-anchor="middle" fill="#94a3b8" font-size="10">az acr build --image etl:$(Build.BuildId)</text>
+          <text x="491" y="118" text-anchor="middle" fill="#94a3b8" font-size="10">Deploy infra/main.bicep (deployJobs=true)</text>
+          <text x="491" y="137" text-anchor="middle" fill="#34d399" font-size="10">Start &amp; wait: migrate + doctor</text>
+
+          <rect x="688" y="34" width="276" height="142" rx="10" fill="#192744" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="826" y="58" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700">Stage 3: Prod (deployProd == true)</text>
+          <text x="826" y="80" text-anchor="middle" fill="#f1f5f9" font-size="10.5">WIF: sc-etl-prod | Env: etl-prod (Approval)</text>
+          <text x="826" y="99" text-anchor="middle" fill="#94a3b8" font-size="10">buildImage: false (reuses tested tag)</text>
+          <text x="826" y="118" text-anchor="middle" fill="#94a3b8" font-size="10">Deploy infra/main.bicep (deployJobs=true)</text>
+          <text x="826" y="137" text-anchor="middle" fill="#a78bfa" font-size="10">Start &amp; wait: migrate + doctor</text>
+
+          <line x1="294" y1="105" x2="346" y2="105" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr6)"/>
+          <line x1="634" y1="105" x2="686" y2="105" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr6)"/>
+        </svg>
+        <div class="diagram-caption">Figure 6 — Parameter-gated Dev &amp; Prod stages using OIDC Workload Identity Federation and in-VNet migration jobs.</div>
+      </div>
+
+      <div class="callout green">
+        <strong>Sanitized Dev Environment Layout:</strong>
+        Shared ACR <code>acretlshared</code> in <code>rg-etl-shared</code>; Dev RG <code>rg-etl-dev</code> with VNet <code>vnet-etl-dev</code>,
+        NAT IP <code>203.0.113.10</code>, SQL endpoint <code>sql-etl-dev.database.windows.net/etldb</code> (via <code>infra/dev-sql.bicep</code>),
+        Key Vault <code>kv-etl-dev</code>, Service Bus <code>sb-etl-dev</code>, and WIF service connection <code>sc-etl-dev</code>.
+      </div>
+
+      <details>
+        <summary>Runbook A — Local Windows LocalDB Verification</summary>
+        <pre>py -3.12 -m venv .venv
+.venv\Scripts\pip install -e ".[test]"
+.venv\Scripts\etl validate
+.venv\Scripts\pytest -q
+
+# Optional manual CLI check against LocalDB
+$env:SQL_CONNECTION_STRING = "&lt;localdb-connection-string&gt;"
+.venv\Scripts\etl migrate
+.venv\Scripts\etl doctor
+.venv\Scripts\etl run --feed cust_a_orders</pre>
+      </details>
+
+      <details>
+        <summary>Runbook B — First-Time Azure Bootstrap (Dev SQL or Prod SQL MI)</summary>
+        <pre># 1. Shared ACR
+az group create -n rg-etl-shared -l &lt;region&gt;
+az deployment group create -g rg-etl-shared -f infra/shared.bicep -p acrName=acretlshared
+
+# 2. Dev SQL + Private Endpoint (omit for Prod SQL MI)
+az group create -n rg-etl-dev -l &lt;region&gt;
+az deployment group create -g rg-etl-dev -f infra/dev-sql.bicep \
+  -p entraAdminLogin="&lt;entra-admin&gt;" entraAdminObjectId="&lt;entra-object-id&gt;"
+
+# 3. Delegated Container Apps subnet + NAT Gateway
+az deployment group create -g rg-etl-dev -f infra/network.bicep \
+  -p vnetName=vnet-etl-dev subnetPrefix=10.20.2.0/27
+
+# 4. Base platform (deployJobs=false before first image &amp; secrets exist)
+az deployment group create -g rg-etl-dev -f infra/main.bicep \
+  -p env=dev subnetId="&lt;subnet-id&gt;" sqlMiHost="sql-etl-dev.database.windows.net" \
+     sqlDatabase="etldb" keyVaultName="kv-etl-dev" acrName="acretlshared" acrResourceGroup="rg-etl-shared"
+
+# 5. Run infra/bootstrap.sql as Entra Admin to enable RCSI, roles, and MSI DB users</pre>
+      </details>
+
+      <details>
+        <summary>Runbook C — Incident Triage, Replay, Outbox Flush &amp; Rollback</summary>
+        <pre>-- 1. Inspect failed or stalled files
+SELECT file_id, customer_id, dataset, source_path, status, rows_loaded, rows_rejected, error_detail, loaded_at
+FROM etl.file_ledger
+WHERE status IN ('failed', 'loading')
+ORDER BY loaded_at DESC;
+
+-- 2. Inspect row-level rejects
+SELECT l.source_path, r.line_no, r.reason, r.raw
+FROM etl.rejects r
+JOIN etl.file_ledger l ON l.file_id = r.file_id
+WHERE l.file_id = @file_id
+ORDER BY r.line_no;
+
+-- 3. Replay a fixed/failed file
+UPDATE etl.file_ledger SET status = 'loading', error_detail = NULL WHERE file_id = @file_id;
+
+# 4. Trigger queued dispatch, direct run, source check, or outbox flush in Azure
+az containerapp job start -g rg-etl-dev -n caj-etl-dispatch-dev
+az containerapp job start -g rg-etl-dev -n caj-etl-sources-dev
+az containerapp job start -g rg-etl-dev -n caj-etl-outbox-dev</pre>
+      </details>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <span>etl-sqlmi-framework — Sanitized Static Documentation</span>
+  <span>Zero external scripts, zero APIs, zero credentials</span>
+</footer>
+
+<script>
+  (function () {
+    const html = document.documentElement;
+    const themeBtn = document.getElementById('themeBtn');
+    const toggleDetailsBtn = document.getElementById('toggleDetailsBtn');
+    const STORAGE_KEY = 'etl-theme';
+
+    function applyTheme(theme) {
+      html.setAttribute('data-theme', theme);
+      themeBtn.textContent = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+      try { localStorage.setItem(STORAGE_KEY, theme); } catch (e) {}
+    }
+
+    let initialTheme = 'dark';
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark') initialTheme = saved;
+    } catch (e) {}
+    applyTheme(initialTheme);
+
+    themeBtn.addEventListener('click', function () {
+      applyTheme(html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+
+    let allExpanded = false;
+    toggleDetailsBtn.addEventListener('click', function () {
+      allExpanded = !allExpanded;
+      document.querySelectorAll('details').forEach(function (d) {
+        d.open = allExpanded;
+      });
+      toggleDetailsBtn.textContent = allExpanded ? 'Collapse All Code' : 'Expand All Code';
+    });
+
+    const tocLinks = Array.from(document.querySelectorAll('.toc-link'));
+    const sections = tocLinks
+      .map(function (a) { return document.querySelector(a.getAttribute('href')); })
+      .filter(Boolean);
+
+    function updateActiveToc() {
+      let currentId = sections.length ? sections[0].id : '';
+      const offset = 130;
+      for (let i = 0; i < sections.length; i++) {
+        if (sections[i].getBoundingClientRect().top <= offset) {
+          currentId = sections[i].id;
+        }
+      }
+      tocLinks.forEach(function (a) {
+        a.classList.toggle('current', a.getAttribute('href') === '#' + currentId);
+      });
+    }
+
+    window.addEventListener('scroll', updateActiveToc, { passive: true });
+    updateActiveToc();
+  })();
+</script>
+</body>
+</html>
