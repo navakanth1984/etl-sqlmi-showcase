@@ -15,7 +15,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP_DIRS = {".git", ".venv", "__pycache__", ".pytest_cache", ".vercel", "node_modules"}
+SKIP_DIRS = {".git", ".venv", "__pycache__", ".pytest_cache", ".vercel", "node_modules", ".export_tmp"}
 VOID_HTML_TAGS = {
     "area", "base", "br", "col", "embed", "hr", "img", "input",
     "link", "meta", "param", "source", "track", "wbr",
@@ -223,7 +223,7 @@ def check_secrets_and_leaks(root: Path, files: list[Path]) -> list[Violation]:
     """Scan all text files for secret patterns and leaked live/private identifiers."""
     violations: list[Violation] = []
     for path in files:
-        if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".pdf"}:
+        if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".pdf", ".docx"}:
             continue
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8", errors="ignore")

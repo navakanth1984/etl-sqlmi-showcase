@@ -376,9 +376,27 @@
   }
   .footer-links a:hover { color: var(--accent); }
 
-  @media (max-width: 900px) {
+  @media screen and (max-width: 900px) {
     .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
     .container { padding: 18px 14px 44px; gap: 28px; }
+  }
+
+  @media print {
+    @page { size: letter portrait; margin: 0.4in; }
+    html, body {
+      background: #070c18 !important;
+      color: #f1f5f9 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .topbar { display: none !important; }
+    .container { max-width: 100%; padding: 0; gap: 20px; }
+    .hero, .card, .kpi, .svg-panel, .table-wrap, pre, table, tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .hero, .svg-panel { box-shadow: none !important; }
+    .card-link { color: #38bdf8 !important; }
   }
 </style>
 </head>

@@ -526,7 +526,7 @@
     gap: 10px;
   }
 
-  @media (max-width: 960px) {
+  @media screen and (max-width: 960px) {
     .topbar {
       position: static;
     }
@@ -546,6 +546,37 @@
     .section-card, .hero {
       padding: 18px 16px;
     }
+  }
+
+  @media print {
+    @page { size: letter portrait; margin: 0.4in; }
+    html, body {
+      background: #070c18 !important;
+      color: #f1f5f9 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .topbar, .sidebar { display: none !important; }
+    .shell {
+      display: block !important;
+      max-width: 100%;
+      padding: 0;
+    }
+    .content { gap: 18px; }
+    .hero, .section-card {
+      box-shadow: none !important;
+      margin-bottom: 16px;
+    }
+    .info-box, .diagram-frame, .callout, details, pre, table, tr, .step-list li {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow: visible;
+    }
+    footer { margin-top: 12px; }
   }
 </style>
 </head>
@@ -1301,14 +1332,25 @@ az containerapp job start -g rg-etl-dev -n caj-etl-outbox-dev</pre>
       applyTheme(html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     });
 
-    let allExpanded = false;
-    toggleDetailsBtn.addEventListener('click', function () {
-      allExpanded = !allExpanded;
+    function setAllDetails(open) {
+      allExpanded = open;
       document.querySelectorAll('details').forEach(function (d) {
         d.open = allExpanded;
       });
       toggleDetailsBtn.textContent = allExpanded ? 'Collapse All Code' : 'Expand All Code';
+    }
+
+    let allExpanded = false;
+    toggleDetailsBtn.addEventListener('click', function () {
+      setAllDetails(!allExpanded);
     });
+
+    window.addEventListener('beforeprint', function () {
+      setAllDetails(true);
+    });
+    if (new URLSearchParams(window.location.search).get('print') === '1' || window.matchMedia('print').matches) {
+      setAllDetails(true);
+    }
 
     const tocLinks = Array.from(document.querySelectorAll('.toc-link'));
     const sections = tocLinks
